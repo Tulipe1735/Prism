@@ -2,7 +2,14 @@
  * The real Runner CLI against the real Server: device binding, ask and auto
  * approval, a denied write, and revocation. Only Clerk and the model are faked.
  */
-import type { RunnerId, RunnerView, SessionEvent, SessionId } from "@prism/protocol";
+import type {
+  PendingApproval,
+  RunnerId,
+  RunnerView,
+  SessionEvent,
+  SessionId,
+  ToolResult,
+} from "@prism/protocol";
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -98,7 +105,11 @@ describe("real Runner CLI", () => {
     expect(response.status).toBe(202);
   }
 
-  async function approve(id: SessionId, events: EventStream, granted: boolean) {
+  async function approve(
+    id: SessionId,
+    events: EventStream,
+    granted: boolean,
+  ): Promise<PendingApproval> {
     const { approval } = await events.next("approval_requested");
     const answer = await h.api(
       "alice",
@@ -110,7 +121,7 @@ describe("real Runner CLI", () => {
     return approval;
   }
 
-  async function toolResult(events: EventStream) {
+  async function toolResult(events: EventStream): Promise<ToolResult> {
     const { entry } = await events.next(
       "entry",
       (event) => event.entry.body.kind === "tool_result",
