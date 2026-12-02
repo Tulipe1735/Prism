@@ -4,6 +4,8 @@
  */
 import { beforeAll } from "vitest";
 import { database } from "./harness.ts";
+import "./agent.suite.ts";
+import "./isolation.suite.ts";
 import "./runners.suite.ts";
 import "./settings.suite.ts";
 

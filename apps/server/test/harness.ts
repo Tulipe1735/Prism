@@ -1,14 +1,18 @@
 import type { AddressInfo } from "node:net";
+import type { ChatEvent, ChatRequest, StreamChat } from "../src/model.ts";
 import { randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import {
   type DeviceStartResponse,
   type DeviceTokenResponse,
+  ModelToolCall,
   type PermissionScope,
   type RunnerDescription,
   type RunnerFrame,
   type RunnerId,
   ServerFrame,
+  type SessionEvent,
+  type SessionId,
 } from "@prism/protocol";
 import { WebSocket } from "ws";
 import { createApp } from "../src/app.ts";
@@ -29,6 +33,54 @@ export async function database(): Promise<PGlite> {
     return db;
   })();
   return shared;
+}
+
+export type Turn = (request: ChatRequest) => AsyncIterable<ChatEvent>;
+
+/** A model that plays scripted turns and records every request it receives. */
+export class FakeModel {
+  readonly requests: ChatRequest[] = [];
+  readonly #turns: Turn[] = [];
+
+  script(...turns: Turn[]): void {
+    this.#turns.push(...turns);
+  }
+
+  readonly stream: StreamChat = (request) => {
+    this.requests.push(request);
+    const turn = this.#turns.shift();
+    if (turn === undefined) throw new Error("The model has no scripted turn left.");
+    return turn(request);
+  };
+}
+
+export function says(text: string): Turn {
+  return async function* () {
+    yield { type: "text", text };
+  };
+}
+
+export function callsTool(
+  id: string,
+  name: string,
+  args: Record<string, unknown>,
+): Turn {
+  return async function* () {
+    yield {
+      type: "tool_call",
+      call: ModelToolCall.parse({ id, name, arguments: JSON.stringify(args) }),
+    };
+  };
+}
+
+/** Streams `text`, then waits until the task is cancelled. */
+export function streamsUntilCancelled(text: string): Turn {
+  return async function* (request) {
+    yield { type: "text", text };
+    await new Promise((_, reject) => {
+      request.signal.addEventListener("abort", () => reject(request.signal.reason));
+    });
+  };
 }
 
 /** Resolves when `next` finds an item, or fails the test after WAIT_MS. */
@@ -127,6 +179,70 @@ const WSL_RUNNER: RunnerDescription = {
   shell: "bash",
 };
 
+/** The workbench's view of one session's event stream. */
+export class EventStream {
+  readonly events = new Queue<SessionEvent>();
+  readonly #abort = new AbortController();
+
+  static async open(
+    url: string,
+    user: string,
+    sessionId: SessionId,
+  ): Promise<EventStream> {
+    const stream = new EventStream();
+    const response = await fetch(`${url}/sessions/${sessionId}/events`, {
+      headers: { authorization: `Bearer ${user}` },
+      signal: stream.#abort.signal,
+    });
+    if (!response.ok || response.body === null)
+      throw new Error(`Event stream failed with HTTP ${response.status}.`);
+    void stream.#read(response.body);
+    // The Server subscribes right after it sends the current status.
+    await stream.events.next((event) => event.type === "status", "the first status");
+    return stream;
+  }
+
+  async #read(body: ReadableStream<Uint8Array>): Promise<void> {
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      for await (const chunk of body) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary !== -1) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          boundary = buffer.indexOf("\n\n");
+          if (frame.startsWith("data: "))
+            this.events.push(JSON.parse(frame.slice("data: ".length)) as SessionEvent);
+        }
+      }
+    } catch {
+      // Closed by the test.
+    }
+  }
+
+  async next<T extends SessionEvent["type"]>(
+    type: T,
+    match: (event: Extract<SessionEvent, { type: T }>) => boolean = () => true,
+  ): Promise<Extract<SessionEvent, { type: T }>> {
+    return (await this.events.next(
+      (event) =>
+        event.type === type && match(event as Extract<SessionEvent, { type: T }>),
+      `a ${type} event`,
+    )) as Extract<SessionEvent, { type: T }>;
+  }
+
+  /** Waits for the task to end: the `idle` status after `running`. */
+  async idle(): Promise<void> {
+    await this.next("status", (event) => event.status === "idle");
+  }
+
+  close(): void {
+    this.#abort.abort();
+  }
+}
+
 export interface ApiResponse {
   status: number;
   // Tests read whatever the route returned.
@@ -136,6 +252,7 @@ export interface ApiResponse {
 export interface Harness {
   url: string;
   db: PGlite;
+  model: FakeModel;
   /** Moves the Server's clock forward. */
   advanceClock: (ms: number) => void;
   api: (
@@ -155,12 +272,16 @@ export interface Harness {
     description?: RunnerDescription,
   ) => Promise<{ runnerId: RunnerId; token: string; runner: FakeRunner }>;
   connect: (token: string) => Promise<FakeRunner>;
+  setModel: (user: string) => Promise<void>;
+  createSession: (user: string) => Promise<SessionId>;
+  events: (user: string, sessionId: SessionId) => Promise<EventStream>;
   close: () => Promise<void>;
 }
 
 export async function startServer(): Promise<Harness> {
   const db = await database();
   await db.query("truncate entries, sessions, model_settings, device_codes, runners");
+  const model = new FakeModel();
   let offset = 0;
   const app = createApp({
     db,
@@ -171,11 +292,13 @@ export async function startServer(): Promise<Harness> {
     },
     webOrigin: WEB_ORIGIN,
     secretKey: randomBytes(32),
+    streamChat: model.stream,
     now: () => Date.now() + offset,
   });
   await new Promise<void>((resolve) => app.server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   const runners: FakeRunner[] = [];
+  const streams: EventStream[] = [];
 
   const api: Harness["api"] = async (user, method, path, body) => {
     const response = await fetch(`${url}${path}`, {
@@ -217,6 +340,7 @@ export async function startServer(): Promise<Harness> {
   return {
     url,
     db,
+    model,
     advanceClock: (ms) => {
       offset += ms;
     },
@@ -229,7 +353,21 @@ export async function startServer(): Promise<Harness> {
       await runner.hello();
       return { ...registered, runner };
     },
+    setModel: async (user) => {
+      await api(user, "PUT", "/settings/model", {
+        baseUrl: "https://model.test/v1",
+        model: "deepseek-flash",
+        apiKey: MODEL_KEY,
+      });
+    },
+    createSession: async (user) => (await api(user, "POST", "/sessions")).body.id,
+    events: async (user, sessionId) => {
+      const stream = await EventStream.open(url, user, sessionId);
+      streams.push(stream);
+      return stream;
+    },
     close: async () => {
+      for (const stream of streams) stream.close();
       for (const runner of runners) runner.close();
       app.close();
     },

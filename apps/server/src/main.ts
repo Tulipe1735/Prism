@@ -3,6 +3,7 @@ import pg from "pg";
 import { createApp } from "./app.ts";
 import { clerkAuthenticate } from "./auth.ts";
 import { type Db, migrate } from "./db.ts";
+import { openAiChat } from "./model.ts";
 import { parseSecretKey } from "./secrets.ts";
 
 const REQUIRED = [
@@ -37,6 +38,7 @@ async function main(): Promise<void> {
     }),
     webOrigin: env.PRISM_WEB_ORIGIN,
     secretKey: parseSecretKey(env.PRISM_SECRET_KEY),
+    streamChat: openAiChat,
   });
   app.server.listen(Number(env.PORT), () => {
     console.log(`Prism server listening on port ${env.PORT}`);

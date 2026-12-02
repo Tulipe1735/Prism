@@ -1,0 +1,389 @@
+import type { UserId } from "./auth.ts";
+import type { ChatMessage, ModelConfig, StreamChat, ToolDefinition } from "./model.ts";
+import type { Relay } from "./relay.ts";
+import type { Runners } from "./runners.ts";
+import type { EventHub, SessionLog } from "./sessions.ts";
+import {
+  EditFileArgs,
+  type EntryBody,
+  type ModelToolCall,
+  type PendingApproval,
+  ReadFileArgs,
+  RunCommandArgs,
+  RunnerId,
+  type RunnerView,
+  type SessionEntry,
+  type SessionEvent,
+  type SessionId,
+  type SessionStatus,
+  ToolCall,
+  type ToolCallId,
+  type ToolName,
+  type ToolResult,
+  WriteFileArgs,
+} from "@prism/protocol";
+import { z } from "zod";
+import { HttpError } from "./http.ts";
+
+const RUNNER_ARG = RunnerId.describe(
+  "Id of the Runner that runs this call, from the list of online Runners.",
+);
+
+const TOOLS: Record<ToolName, { description: string; args: z.ZodObject }> = {
+  run_command: {
+    description:
+      "Run a shell command on one Runner, in its shell. `cwd` defaults to the Runner's root directory. Output streams to the user.",
+    args: RunCommandArgs,
+  },
+  read_file: {
+    description:
+      "Read a text file on one Runner. `offset` is the 1-based first line; `limit` caps the number of lines.",
+    args: ReadFileArgs,
+  },
+  write_file: {
+    description: "Create or overwrite a text file on one Runner.",
+    args: WriteFileArgs,
+  },
+  edit_file: {
+    description:
+      "Replace exactly one occurrence of `oldText` with `newText` in a file on one Runner.",
+    args: EditFileArgs,
+  },
+};
+
+const TOOL_DEFINITIONS: ToolDefinition[] = Object.entries(TOOLS).map(([name, tool]) => {
+  const { $schema: _, ...parameters } = z.toJSONSchema(
+    tool.args.extend({ runner: RUNNER_ARG }),
+    { io: "input" },
+  );
+  return { name, description: tool.description, parameters };
+});
+
+type ParsedCall =
+  | { ok: true; runnerId: RunnerId; call: ToolCall }
+  | { ok: false; runnerId: RunnerId | null; message: string };
+
+/** Turns the model's raw call into a protocol call and the Runner it names. */
+function parseToolCall(call: ModelToolCall): ParsedCall {
+  if (!Object.hasOwn(TOOLS, call.name))
+    return { ok: false, runnerId: null, message: `Unknown tool "${call.name}".` };
+  let args: unknown;
+  try {
+    args = JSON.parse(call.arguments === "" ? "{}" : call.arguments);
+  } catch {
+    return { ok: false, runnerId: null, message: "Tool arguments are not valid JSON." };
+  }
+  const runner = z.object({ runner: RunnerId }).safeParse(args);
+  const parsed = ToolCall.safeParse({ tool: call.name, args });
+  if (!runner.success)
+    return {
+      ok: false,
+      runnerId: null,
+      message: "Every tool call needs `runner`, the id of an online Runner.",
+    };
+  if (!parsed.success)
+    return {
+      ok: false,
+      runnerId: runner.data.runner,
+      message: `Invalid ${call.name} arguments: ${z.prettifyError(parsed.error)}`,
+    };
+  return { ok: true, runnerId: runner.data.runner, call: parsed.data };
+}
+
+function systemPrompt(runners: RunnerView[]): string {
+  const online = runners.filter((runner) => runner.online);
+  return [
+    "You are Prism, a coding agent. You work on the user's own machines through Runners: local processes, each bound to one environment, one shell and one root directory.",
+    "Every tool call names exactly one Runner in `runner` and runs only there; a call is never moved to another Runner. If the Runner you need is offline, tell the user instead of using a different one.",
+    "Write commands in the Runner's shell: PowerShell syntax on powershell Runners, bash syntax on bash Runners. File paths and `cwd` are relative to the Runner's root directory.",
+    "Each Runner enforces its own permission level, and the user may have to approve a call. A `refused` result means the user said no; `denied` means the Runner's permission scope forbids it.",
+    online.length === 0
+      ? "No Runner is online. Ask the user to connect one with `npx @tulipe1735/prism-runner connect`."
+      : [
+          "Online Runners:",
+          ...online.map(
+            (runner) =>
+              `- id: ${runner.id}; name: ${runner.name}; environment: ${runner.environment}; shell: ${runner.shell}; root: ${runner.scope?.root ?? "unknown"}; level: ${runner.scope?.level ?? "unknown"}; approval mode: ${runner.approvalMode}`,
+          ),
+        ].join("\n"),
+  ].join("\n\n");
+}
+
+/** How the model reads a tool result. */
+function resultText(result: ToolResult): string {
+  switch (result.outcome) {
+    case "ok":
+      return result.exitCode === undefined
+        ? result.text
+        : `${result.text}\n[exit code ${result.exitCode}]`;
+    case "denied":
+      return `Denied by the Runner's permission scope: ${result.reason}`;
+    case "refused":
+      return "The user refused this call.";
+    case "error":
+      return `Error: ${result.message}`;
+    case "cancelled":
+      return `Cancelled. Output so far:\n${result.text}`;
+    case "timeout":
+      return `Timed out. Output so far:\n${result.text}`;
+    case "unavailable":
+      return `Runner unavailable: ${result.message}`;
+  }
+}
+
+function toChatMessage(body: EntryBody): ChatMessage {
+  switch (body.kind) {
+    case "user":
+      return { role: "user", content: body.text };
+    case "assistant":
+      return {
+        role: "assistant",
+        content: body.text,
+        toolCalls: body.toolCalls,
+        ...(body.reasoning === undefined ? {} : { reasoning: body.reasoning }),
+      };
+    case "tool_result":
+      return {
+        role: "tool",
+        toolCallId: body.toolCallId,
+        content: resultText(body.result),
+      };
+  }
+}
+
+interface Task {
+  controller: AbortController;
+  /** Calls waiting on the user, by the model's tool call id. */
+  approvals: Map<
+    ToolCallId,
+    { approval: PendingApproval; answer: (granted: boolean) => void }
+  >;
+  done: Promise<void>;
+}
+
+/**
+ * The one agent loop: model turn, tool dispatch, approval, result, repeat until
+ * the model answers without tools. At most one task runs per session.
+ */
+export class Agent {
+  readonly #tasks = new Map<SessionId, Task>();
+  readonly #sessions: SessionLog;
+  readonly #runners: Runners;
+  readonly #relay: Relay;
+  readonly #hub: EventHub;
+  readonly #streamChat: StreamChat;
+
+  constructor(options: {
+    sessions: SessionLog;
+    runners: Runners;
+    relay: Relay;
+    hub: EventHub;
+    streamChat: StreamChat;
+  }) {
+    this.#sessions = options.sessions;
+    this.#runners = options.runners;
+    this.#relay = options.relay;
+    this.#hub = options.hub;
+    this.#streamChat = options.streamChat;
+  }
+
+  status(sessionId: SessionId): SessionStatus {
+    return this.#tasks.has(sessionId) ? "running" : "idle";
+  }
+
+  pendingApprovals(sessionId: SessionId): PendingApproval[] {
+    return [...(this.#tasks.get(sessionId)?.approvals.values() ?? [])].map(
+      ({ approval }) => approval,
+    );
+  }
+
+  /** Starts a task for a user message; refuses while one is running. */
+  start(userId: UserId, sessionId: SessionId, text: string, model: ModelConfig): void {
+    if (this.#tasks.has(sessionId))
+      throw new HttpError(
+        409,
+        "session_busy",
+        "This session is already running a task.",
+      );
+    const controller = new AbortController();
+    const task: Task = { controller, approvals: new Map(), done: Promise.resolve() };
+    this.#tasks.set(sessionId, task);
+    task.done = this.#run(task, userId, sessionId, text, model);
+  }
+
+  /** Relays the user's decision; false when no such approval is pending. */
+  answer(sessionId: SessionId, toolCallId: ToolCallId, granted: boolean): boolean {
+    const task = this.#tasks.get(sessionId);
+    const pending = task?.approvals.get(toolCallId);
+    if (task === undefined || pending === undefined) return false;
+    task.approvals.delete(toolCallId);
+    pending.answer(granted);
+    this.#emit(sessionId, { type: "approval_resolved", toolCallId, granted });
+    return true;
+  }
+
+  /** Stops the running task, if any, and resolves once the session is idle. */
+  async cancel(sessionId: SessionId): Promise<void> {
+    const task = this.#tasks.get(sessionId);
+    if (task === undefined) return;
+    task.controller.abort();
+    await task.done;
+  }
+
+  async #run(
+    task: Task,
+    userId: UserId,
+    sessionId: SessionId,
+    text: string,
+    model: ModelConfig,
+  ): Promise<void> {
+    const { signal } = task.controller;
+    this.#emit(sessionId, { type: "status", status: "running" });
+    try {
+      const history = await this.#sessions.branch(sessionId);
+      history.push(await this.#append(sessionId, { kind: "user", text }));
+      while (!signal.aborted) {
+        const turn = await this.#think(userId, sessionId, history, model, signal);
+        if (turn === null) break;
+        history.push(await this.#append(sessionId, turn));
+        if (turn.toolCalls.length === 0) break;
+        for (const call of turn.toolCalls) {
+          const { runnerId, result } = signal.aborted
+            ? { runnerId: null, result: { outcome: "cancelled", text: "" } as const }
+            : await this.#dispatch(userId, sessionId, task, call);
+          history.push(
+            await this.#append(sessionId, {
+              kind: "tool_result",
+              toolCallId: call.id,
+              runnerId,
+              result,
+            }),
+          );
+        }
+      }
+    } catch (error) {
+      console.error(error);
+      this.#emit(sessionId, {
+        type: "error",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      this.#tasks.delete(sessionId);
+      this.#emit(sessionId, { type: "status", status: "idle" });
+    }
+  }
+
+  /** One model turn. Null when cancelled before the model produced anything. */
+  async #think(
+    userId: UserId,
+    sessionId: SessionId,
+    history: SessionEntry[],
+    model: ModelConfig,
+    signal: AbortSignal,
+  ): Promise<Extract<EntryBody, { kind: "assistant" }> | null> {
+    const system = systemPrompt(await this.#runners.list(userId));
+    let text = "";
+    let reasoning = "";
+    const toolCalls: ModelToolCall[] = [];
+    try {
+      for await (const event of this.#streamChat({
+        model,
+        messages: [
+          { role: "system", content: system },
+          ...history.map((entry) => toChatMessage(entry.body)),
+        ],
+        tools: TOOL_DEFINITIONS,
+        signal,
+      })) {
+        if (event.type === "text") {
+          text += event.text;
+          this.#emit(sessionId, { type: "text_delta", text: event.text });
+        } else if (event.type === "reasoning") {
+          reasoning += event.text;
+        } else {
+          toolCalls.push(event.call);
+        }
+      }
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+    if (signal.aborted && text === "" && reasoning === "" && toolCalls.length === 0)
+      return null;
+    return {
+      kind: "assistant",
+      text,
+      toolCalls,
+      ...(reasoning === "" ? {} : { reasoning }),
+    };
+  }
+
+  /** Runs one call on the Runner it names; never on another. */
+  async #dispatch(
+    userId: UserId,
+    sessionId: SessionId,
+    task: Task,
+    toolCall: ModelToolCall,
+  ): Promise<{ runnerId: RunnerId | null; result: ToolResult }> {
+    const parsed = parseToolCall(toolCall);
+    if (!parsed.ok)
+      return {
+        runnerId: parsed.runnerId,
+        result: { outcome: "error", message: parsed.message },
+      };
+    const runner = await this.#runners.find(userId, parsed.runnerId);
+    if (runner === null || !runner.online)
+      return {
+        runnerId: parsed.runnerId,
+        result: {
+          outcome: "unavailable",
+          message:
+            runner === null
+              ? `No Runner with id ${parsed.runnerId} belongs to this account.`
+              : `Runner "${runner.name}" is offline.`,
+        },
+      };
+    const result = await this.#relay.call(
+      runner.id,
+      parsed.call,
+      {
+        approvalRequired: (reason, answer) => {
+          const approval: PendingApproval = {
+            toolCallId: toolCall.id,
+            runnerId: runner.id,
+            runnerName: runner.name,
+            call: parsed.call,
+            reason,
+          };
+          task.approvals.set(toolCall.id, { approval, answer });
+          this.#emit(sessionId, { type: "approval_requested", approval });
+        },
+        output: (stream, chunk) =>
+          this.#emit(sessionId, {
+            type: "tool_output",
+            toolCallId: toolCall.id,
+            stream,
+            chunk,
+          }),
+      },
+      task.controller.signal,
+    );
+    // A call that ended while still waiting (cancel, disconnect) was not granted.
+    if (task.approvals.delete(toolCall.id))
+      this.#emit(sessionId, {
+        type: "approval_resolved",
+        toolCallId: toolCall.id,
+        granted: false,
+      });
+    return { runnerId: runner.id, result };
+  }
+
+  async #append(sessionId: SessionId, body: EntryBody): Promise<SessionEntry> {
+    const entry = await this.#sessions.append(sessionId, body);
+    this.#emit(sessionId, { type: "entry", entry });
+    return entry;
+  }
+
+  #emit(sessionId: SessionId, event: SessionEvent): void {
+    this.#hub.publish(sessionId, event);
+  }
+}
