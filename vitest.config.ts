@@ -3,9 +3,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   esbuild: { jsx: "automatic" },
   test: {
-    include: ["tests/**/*.test.{ts,tsx}"],
+    include: ["apps/*/test/**/*.test.{ts,tsx}", "packages/*/test/**/*.test.ts"],
     environment: "node",
-    passWithNoTests: false,
     restoreMocks: true,
     testTimeout: 30_000,
   },

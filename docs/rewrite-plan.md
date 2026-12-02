@@ -1,8 +1,7 @@
 # 重写计划
 
 Prism 正在 `rewrite` 分支上从桌面工作台重写为多用户网页服务；`main` 停在
-`v0.6.1`。为什么这样做见
-[ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 与
+`v0.6.1`。为什么这样做见 [ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 与
 [ADR 0002](adr/0002-skills-live-in-the-account.md)，术语见
 [GLOSSARY.md](../GLOSSARY.md)。本文描述目标与里程碑；已实现的行为写进对应的指南或参考文档，并从这里删掉相应条目。
 

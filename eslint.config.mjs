@@ -9,14 +9,7 @@ export default antfu(
     markdown: false,
     toml: false,
     yaml: false,
-    ignores: [
-      "coverage/**",
-      ".release-worktree/**",
-      "dist/**",
-      "release/**",
-      ".packaging/**",
-      "src/browser/snapshot.js",
-    ],
+    ignores: ["**/coverage/**", "**/dist/**", "**/.next/**", "apps/web/next-env.d.ts"],
   },
   {
     name: "prism/typescript",
@@ -27,6 +20,13 @@ export default antfu(
       "ts/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
       // Prettier lowercases hex digits; this rule insists on uppercase. Prettier owns formatting.
       "unicorn/number-literal-case": "off",
+    },
+  },
+  {
+    name: "prism/web",
+    files: ["apps/web/**/*.tsx"],
+    rules: {
+      "ts/explicit-function-return-type": "off",
     },
   },
 );

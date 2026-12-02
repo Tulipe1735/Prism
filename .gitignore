@@ -1,9 +1,9 @@
 node_modules/
 dist/
-release/
-.packaging/
 coverage/
 .turbo/
+.next/
+next-env.d.ts
 .prism/
 .prism-assistant/
 .agents/

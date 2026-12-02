@@ -1,9 +1,7 @@
 node_modules/
-.release-worktree/
 dist/
-release/
-.packaging/
+.next/
 coverage/
 pnpm-lock.yaml
 LICENSE
-src/browser/snapshot.js
+apps/web/next-env.d.ts
