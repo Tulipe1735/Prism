@@ -6,8 +6,7 @@ execute commands and file operations on the user's own machine. Capabilities com
 four built-in tools (`run_command`, `read_file`, `write_file`, `edit_file`), MCP servers
 and skills.
 
-The repository is mid-rewrite on the `rewrite` branch. Read these before changing
-anything:
+The repository is mid-rewrite. Read these before changing anything:
 
 - [GLOSSARY.md](GLOSSARY.md) — the domain language. Name things in code, docs, tests and
   issues with its terms.

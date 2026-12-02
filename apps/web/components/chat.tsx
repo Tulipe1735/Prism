@@ -125,6 +125,8 @@ function EntryView({
 }) {
   const { body } = entry;
   switch (body.kind) {
+    case "compaction":
+      return <p className="text-center text-xs text-muted">会话上下文已压缩</p>;
     case "user":
       return (
         <p className="max-w-[85%] self-end rounded-2xl bg-surface px-3.5 py-2 break-words whitespace-pre-wrap">

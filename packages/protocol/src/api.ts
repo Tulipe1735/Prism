@@ -80,6 +80,11 @@ export type ModelToolCall = z.infer<typeof ModelToolCall>;
 export const EntryBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("user"), text: z.string() }),
   z.object({
+    kind: z.literal("compaction"),
+    through: EntryId,
+    summary: z.string(),
+  }),
+  z.object({
     kind: z.literal("assistant"),
     text: z.string(),
     /** Provider reasoning that must be sent back with tool turns (DeepSeek). */

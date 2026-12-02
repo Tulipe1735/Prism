@@ -169,7 +169,9 @@ function RunnerCard({
 }
 
 function AddRunner({ serverUrl }: { serverUrl: string }) {
-  const command = `npx @tulipe1735/prism-runner connect --server ${serverUrl}`;
+  const runnerPackage =
+    "https://github.com/Tulipe1735/Prism/releases/download/web-m1-preview.1/tulipe1735-prism-runner-0.1.0.tgz";
+  const command = `npm exec --yes --package=${runnerPackage} -- prism-runner connect --server ${serverUrl}`;
   const [copied, setCopied] = useState(false);
 
   async function copy(): Promise<void> {

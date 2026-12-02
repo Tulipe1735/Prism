@@ -1,7 +1,7 @@
 # 重写计划
 
-Prism 正在 `rewrite` 分支上从桌面工作台重写为多用户网页服务；`main` 停在
-`v0.6.1`。为什么这样做见 [ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 与
+Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `v0.6.1`。为什么这样做见
+[ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 与
 [ADR 0002](adr/0002-skills-live-in-the-account.md)，术语见
 [GLOSSARY.md](../GLOSSARY.md)。本文描述目标与里程碑；已实现的行为写进对应的指南或参考文档，并从这里删掉相应条目。
 
@@ -27,15 +27,14 @@ M1 第一步一次性删除旧产品，不保留兼容层：
 - `docs/guide`、`docs/reference`、`docs/develop`、`docs/README.md`，以及 `docs/agents`
   中指向它们的说明
 - `opencode.json`、`tsup.config.ts`，以及只服务旧产品的依赖：electron 相关、cordis、playwright、node-pty、xterm、chrome-remote-interface、@clerk/electron
-- 旧 npm 包 `@tulipe1735/prism` 在 M1 合并后标记为 deprecated
+- 旧 npm 包 `@tulipe1735/prism` 在 M1 正式验收后标记为 deprecated
 
 以下内容在需要时从 `v0.6.1` 找回参考，而不是现在保留：
 
-| 内容                           | 旧位置                                | 何时需要                 |
-| ------------------------------ | ------------------------------------- | ------------------------ |
-| 会话压缩                       | `src/kernel/compaction.ts`            | M1（语义继承，代码重写） |
-| 网页抓取与正文提取             | `src/web/`                            | M2                       |
-| 浏览器观察、目标引用、输入回执 | `src/browser/`、`src/kernel/browser/` | M6                       |
+| 内容                           | 旧位置                                | 何时需要 |
+| ------------------------------ | ------------------------------------- | -------- |
+| 网页抓取与正文提取             | `src/web/`                            | M2       |
+| 浏览器观察、目标引用、输入回执 | `src/browser/`、`src/kernel/browser/` | M6       |
 
 ## Runner
 
@@ -66,19 +65,17 @@ M1 第一步一次性删除旧产品，不保留兼容层：
 - 模型：M1 只支持 OpenAI 兼容的 Chat Completions。用户在工作台填写 Base
   URL、key 与模型名；key 加密保存，任何接口都不向前端返回明文。
 - 会话属于账号，不绑定目录或 Runner。Agent 上下文包含在线 Runner 列表（名称、环境、shell、根目录）与已启用 skill 的索引。
-- 指令文件：Agent 首次进入某个目录时，加载从该 Runner 根目录到该目录路径上的全部 AGENTS.md。
 - 审批卡片显示 Runner、`cwd` 与命令；授权只生效一次。
 
 ## 里程碑
 
 ### M1：远程执行闭环
 
-验收（全部满足才合并回 `main`）：
+GitHub 预发布提供实机验收用的源码和 Runner 安装包。M1 的完整验收条件如下：
 
 1. 受邀用户在手机 Safari 与电脑 Chrome 上用 Clerk 登录。
 2. 填写 OpenAI 兼容的 Base URL、key、模型名；key 加密保存，接口不返回明文。
-3. 工作台给出
-   `npx @tulipe1735/prism-runner connect`；设备码绑定；本地交互式设定根目录与档位；Windows（PowerShell）与 WSL（bash）各一个 Runner 显示在线。
+3. 从工作台复制 Runner 安装和连接命令；设备码绑定；本地交互式设定根目录与档位；Windows（PowerShell）与 WSL（bash）各一个 Runner 显示在线。
 4. 会话中说“看看 WSL 里 prism 仓库最近的提交”：Agent 带 `runner` 调用
    `run_command`；审批卡片显示 Runner、`cwd`、命令；批准后流式显示输出，拒绝后 Agent 收到拒绝。
 5. 切到自动执行后 `ls` 直接运行，`rm -r` 仍弹出审批。

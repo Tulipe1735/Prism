@@ -23,6 +23,7 @@ import {
   WriteFileArgs,
 } from "@prism/protocol";
 import { z } from "zod";
+import { compactContext, conversationContext } from "./compaction.ts";
 import { HttpError } from "./http.ts";
 
 const RUNNER_ARG = RunnerId.describe(
@@ -97,8 +98,9 @@ function systemPrompt(runners: RunnerView[]): string {
     "Every tool call names exactly one Runner in `runner` and runs only there; a call is never moved to another Runner. If the Runner you need is offline, tell the user instead of using a different one.",
     "Write commands in the Runner's shell: PowerShell syntax on powershell Runners, bash syntax on bash Runners. File paths and `cwd` are relative to the Runner's root directory.",
     "Each Runner enforces its own permission level, and the user may have to approve a call. A `refused` result means the user said no; `denied` means the Runner's permission scope forbids it.",
+    "When a call returns AGENTS.md files, it has not run. Apply the files in root-to-leaf order within their directories on that Runner, then reconsider and reissue the action if appropriate. Permission scope and the user's instructions take precedence.",
     online.length === 0
-      ? "No Runner is online. Ask the user to connect one with `npx @tulipe1735/prism-runner connect`."
+      ? "No Runner is online. Ask the user to open the Runner panel in the workbench and follow the connection instructions."
       : [
           "Online Runners:",
           ...online.map(
@@ -128,10 +130,12 @@ function resultText(result: ToolResult): string {
       return `Timed out. Output so far:\n${result.text}`;
     case "unavailable":
       return `Runner unavailable: ${result.message}`;
+    case "instructions":
+      return `Call deferred to load project instructions:\n${result.files.map((file) => `${file.path}\n${file.text}`).join("\n\n")}`;
   }
 }
 
-function toChatMessage(body: EntryBody): ChatMessage {
+function toChatMessage(body: Exclude<EntryBody, { kind: "compaction" }>): ChatMessage {
   switch (body.kind) {
     case "user":
       return { role: "user", content: body.text };
@@ -159,6 +163,11 @@ interface Task {
     { approval: PendingApproval; answer: (granted: boolean) => void }
   >;
   done: Promise<void>;
+}
+
+interface DispatchResult {
+  runnerId: RunnerId | null;
+  result: ToolResult;
 }
 
 /**
@@ -242,15 +251,46 @@ export class Agent {
     try {
       const history = await this.#sessions.branch(sessionId);
       history.push(await this.#append(sessionId, { kind: "user", text }));
+      let compactionFailed = false;
       while (!signal.aborted) {
-        const turn = await this.#think(userId, sessionId, history, model, signal);
+        let context = conversationContext(history);
+        if (!compactionFailed) {
+          try {
+            const checkpoint = await compactContext(
+              context,
+              model,
+              this.#streamChat,
+              signal,
+            );
+            if (checkpoint !== undefined && !signal.aborted) {
+              history.push(await this.#append(sessionId, checkpoint));
+              context = conversationContext(history);
+            }
+          } catch (error) {
+            compactionFailed = true;
+            if (!signal.aborted) console.error(error);
+          }
+        }
+        if (signal.aborted) break;
+        const turn = await this.#think(userId, sessionId, context, model, signal);
         if (turn === null) break;
         history.push(await this.#append(sessionId, turn));
         if (turn.toolCalls.length === 0) break;
+        let instructionsLoaded = false;
         for (const call of turn.toolCalls) {
-          const { runnerId, result } = signal.aborted
-            ? { runnerId: null, result: { outcome: "cancelled", text: "" } as const }
-            : await this.#dispatch(userId, sessionId, task, call);
+          const { runnerId, result }: DispatchResult = instructionsLoaded
+            ? {
+                runnerId: null,
+                result: {
+                  outcome: "error",
+                  message:
+                    "Call deferred. Review the newly loaded AGENTS.md instructions before issuing any more calls.",
+                },
+              }
+            : signal.aborted
+              ? { runnerId: null, result: { outcome: "cancelled", text: "" } }
+              : await this.#dispatch(userId, sessionId, task, call, context.entries);
+          instructionsLoaded ||= result.outcome === "instructions";
           history.push(
             await this.#append(sessionId, {
               kind: "tool_result",
@@ -277,7 +317,7 @@ export class Agent {
   async #think(
     userId: UserId,
     sessionId: SessionId,
-    history: SessionEntry[],
+    context: ReturnType<typeof conversationContext>,
     model: ModelConfig,
     signal: AbortSignal,
   ): Promise<Extract<EntryBody, { kind: "assistant" }> | null> {
@@ -290,7 +330,17 @@ export class Agent {
         model,
         messages: [
           { role: "system", content: system },
-          ...history.map((entry) => toChatMessage(entry.body)),
+          ...(context.summary === ""
+            ? []
+            : [
+                {
+                  role: "user" as const,
+                  content: `Earlier conversation summary:\n${context.summary}`,
+                },
+              ]),
+          ...context.entries.flatMap(({ body }) =>
+            body.kind === "compaction" ? [] : [toChatMessage(body)],
+          ),
         ],
         tools: TOOL_DEFINITIONS,
         signal,
@@ -323,7 +373,8 @@ export class Agent {
     sessionId: SessionId,
     task: Task,
     toolCall: ModelToolCall,
-  ): Promise<{ runnerId: RunnerId | null; result: ToolResult }> {
+    history: SessionEntry[],
+  ): Promise<DispatchResult> {
     const parsed = parseToolCall(toolCall);
     if (!parsed.ok)
       return {
@@ -342,6 +393,15 @@ export class Agent {
               : `Runner "${runner.name}" is offline.`,
         },
       };
+    const knownInstructions = Object.fromEntries(
+      history.flatMap(({ body }) =>
+        body.kind === "tool_result" &&
+        body.runnerId === runner.id &&
+        body.result.outcome === "instructions"
+          ? body.result.files.map(({ path, digest }) => [path, digest])
+          : [],
+      ),
+    );
     const result = await this.#relay.call(
       runner.id,
       parsed.call,
@@ -366,6 +426,7 @@ export class Agent {
           }),
       },
       task.controller.signal,
+      knownInstructions,
     );
     // A call that ended while still waiting (cancel, disconnect) was not granted.
     if (task.approvals.delete(toolCall.id))

@@ -114,6 +114,7 @@ export class Relay {
     call: ToolCall,
     hooks: CallHooks,
     signal: AbortSignal,
+    knownInstructions: Record<string, string>,
   ): Promise<ToolResult> {
     const connection = this.#connections.get(runnerId);
     if (connection?.scope == null)
@@ -142,7 +143,7 @@ export class Relay {
       }
       connection.calls.set(id, live);
       signal.addEventListener("abort", abort, { once: true });
-      send(connection, { type: "call", id, call });
+      send(connection, { type: "call", id, call, knownInstructions });
       if (signal.aborted) abort();
     });
   }

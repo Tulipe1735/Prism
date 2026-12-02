@@ -12,6 +12,7 @@ import {
 } from "@prism/protocol";
 import WebSocket from "ws";
 import { decide } from "./core/decide.ts";
+import { newInstructions } from "./core/instructions.ts";
 import { execute, locate } from "./core/tools.ts";
 
 export type ConnectionEnd = "revoked" | "replaced" | "stopped";
@@ -138,6 +139,7 @@ function dispatcher(
     id: ToolCallId,
     call: ToolCall,
     entry: ActiveCall,
+    knownInstructions: Record<string, string> | undefined,
   ): Promise<ToolResult> {
     const target = await locate(call, options.scope.root);
     const decision = decide(call, target, {
@@ -147,6 +149,16 @@ function dispatcher(
     });
     if (decision.verdict === "deny")
       return { outcome: "denied", reason: decision.reason };
+    if (knownInstructions !== undefined) {
+      const files = await newInstructions(
+        options.scope.root,
+        target,
+        call.tool,
+        knownInstructions,
+      );
+      if (files.length > 0) return { outcome: "instructions", files };
+    }
+    if (entry.controller.signal.aborted) return { outcome: "cancelled", text: "" };
     if (decision.verdict === "approval") {
       send({ type: "approval_required", id, reason: decision.reason });
       options.log(`Waiting for approval: ${summary(call)}`);
@@ -165,13 +177,19 @@ function dispatcher(
     });
   }
 
-  async function run(id: ToolCallId, call: ToolCall): Promise<void> {
+  async function run({
+    id,
+    call,
+    knownInstructions,
+  }: Extract<ServerFrame, { type: "call" }>): Promise<void> {
     const entry: ActiveCall = { controller: new AbortController() };
     active.set(id, entry);
-    const result = await settle(id, call, entry).catch((error: Error): ToolResult => ({
-      outcome: "error",
-      message: error.message,
-    }));
+    const result = await settle(id, call, entry, knownInstructions).catch(
+      (error: Error): ToolResult => ({
+        outcome: "error",
+        message: error.message,
+      }),
+    );
     active.delete(id);
     options.log(`${summary(call)} → ${result.outcome}`);
     send({ type: "result", id, result });
@@ -181,7 +199,7 @@ function dispatcher(
     handle(frame) {
       switch (frame.type) {
         case "call":
-          if (!active.has(frame.id)) void run(frame.id, frame.call);
+          if (!active.has(frame.id)) void run(frame);
           return;
         case "approval":
           active.get(frame.id)?.answer?.(frame.granted);

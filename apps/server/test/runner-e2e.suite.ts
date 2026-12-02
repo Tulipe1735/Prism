@@ -12,7 +12,15 @@ import type {
 } from "@prism/protocol";
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -201,6 +209,43 @@ describe("real Runner CLI", () => {
     expect(await toolResult(events)).toMatchObject({ outcome: "denied" });
     await events.idle();
     expect(existsSync(outside)).toBe(false);
+  });
+
+  it("loads scoped instructions before allowing the model to write", async () => {
+    const runnerId = await online();
+    const nested = path.join(root, "nested");
+    await mkdir(path.join(nested, "linked"), { recursive: true });
+    await writeFile(path.join(root, "AGENTS.md"), "Root instruction");
+    await writeFile(path.join(nested, "AGENTS.md"), "Nested instruction");
+    const outside = path.join(home, "AGENTS.md");
+    await writeFile(outside, "Outside instruction");
+    await symlink(outside, path.join(nested, "linked", "AGENTS.md"));
+    const { id, events } = await session();
+    const target = "nested/linked/result.txt";
+    h.model.script(
+      callsTool("initial", "write_file", {
+        runner: runnerId,
+        path: target,
+        content: "old",
+      }),
+      async function* (request) {
+        const instructions = request.messages.at(-1)?.content;
+        expect(instructions).toMatch(/Root instruction[\s\S]*Nested instruction/);
+        expect(instructions).not.toContain("Outside instruction");
+        expect(existsSync(path.join(root, target))).toBe(false);
+        yield* callsTool("revised", "write_file", {
+          runner: runnerId,
+          path: target,
+          content: "revised",
+        })(request);
+      },
+      says("Saved."),
+    );
+    await send(id, "Write result.txt.");
+    expect(await toolResult(events)).toMatchObject({ outcome: "instructions" });
+    expect(await toolResult(events)).toMatchObject({ outcome: "ok" });
+    await events.idle();
+    expect(await readFile(path.join(root, target), "utf8")).toBe("revised");
   });
 
   it("revoking the Runner disconnects the CLI and clears its token", async () => {

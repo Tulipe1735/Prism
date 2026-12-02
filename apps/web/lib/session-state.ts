@@ -100,6 +100,8 @@ function addEntry(state: SessionState, entry: SessionEntry): SessionState {
       : state.entries.map((existing, i) => (i === index ? entry : existing));
   const next = { ...state, entries };
   switch (entry.body.kind) {
+    case "compaction":
+      return next;
     case "user":
       return { ...next, errors: [] };
     case "assistant":

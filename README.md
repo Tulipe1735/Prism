@@ -7,9 +7,11 @@
 在手机或电脑浏览器打开 Prism，Agent 在服务端运行，并通过你在自己电脑上连接的 Runner，在 Windows
 PowerShell 或 WSL bash 中执行命令与文件操作；能力来自内置工具、MCP 与 skills。
 
-重写在 `rewrite`
-分支进行，目前还没有可用版本。目标与里程碑见[重写计划](docs/rewrite-plan.md)，决定见
+网页重写已提供
+[M1 预览版](https://github.com/Tulipe1735/Prism/releases/tag/web-m1-preview.1)。目标与里程碑见[重写计划](docs/rewrite-plan.md)，决定见
 [ADR](docs/adr/)，术语见 [GLOSSARY.md](GLOSSARY.md)。
+
+从源码启动工作台并连接 Windows、WSL Runner，见 [M1 实机验收](docs/guide/m1-preview.md)。
 
 需要旧版 Windows 桌面工作台，请使用
 [v0.6.1](https://github.com/Tulipe1735/Prism/releases/tag/v0.6.1)；它不再更新。

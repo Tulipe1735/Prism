@@ -74,6 +74,13 @@ export const ToolCall = z.discriminatedUnion("tool", [
 export type ToolCall = z.infer<typeof ToolCall>;
 export type ToolName = ToolCall["tool"];
 
+export const InstructionFile = z.object({
+  path: FilePath,
+  digest: z.string(),
+  text: z.string(),
+});
+export type InstructionFile = z.infer<typeof InstructionFile>;
+
 /**
  * How one tool call ended.
  * - `ok`: the tool ran; a command's non-zero exit is still `ok` with its `exitCode`.
@@ -82,6 +89,7 @@ export type ToolName = ToolCall["tool"];
  * - `error`: the tool failed (missing file, unmatched edit, spawn failure).
  * - `cancelled` / `timeout`: the command was stopped; `text` holds output so far.
  * - `unavailable`: the Server could not reach the Runner (offline, unknown, revoked).
+ * - `instructions`: the Runner deferred execution to return applicable AGENTS.md files.
  */
 export const ToolResult = z.discriminatedUnion("outcome", [
   z.object({
@@ -95,6 +103,10 @@ export const ToolResult = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("cancelled"), text: z.string() }),
   z.object({ outcome: z.literal("timeout"), text: z.string() }),
   z.object({ outcome: z.literal("unavailable"), message: z.string() }),
+  z.object({
+    outcome: z.literal("instructions"),
+    files: z.array(InstructionFile).min(1),
+  }),
 ]);
 export type ToolResult = z.infer<typeof ToolResult>;
 
@@ -103,7 +115,13 @@ export type OutputStream = z.infer<typeof OutputStream>;
 
 /** Frames the Server sends over the Runner's WebSocket. */
 export const ServerFrame = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("call"), id: ToolCallId, call: ToolCall }),
+  z.object({
+    type: z.literal("call"),
+    id: ToolCallId,
+    call: ToolCall,
+    /** When present, return newly discovered AGENTS.md before executing the call. */
+    knownInstructions: z.record(z.string(), z.string()).optional(),
+  }),
   z.object({ type: z.literal("approval"), id: ToolCallId, granted: z.boolean() }),
   z.object({ type: z.literal("cancel"), id: ToolCallId }),
   z.object({ type: z.literal("set_approval_mode"), mode: ApprovalMode }),

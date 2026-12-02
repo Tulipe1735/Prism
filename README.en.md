@@ -8,9 +8,13 @@ Open Prism in a phone or desktop browser. The agent runs on the Server and, thro
 Runners you connect on your own machine, executes commands and file operations in
 Windows PowerShell or WSL bash. Capabilities come from built-in tools, MCP and skills.
 
-The rewrite happens on the `rewrite` branch and has no usable release yet. See the
+The web rewrite is available as an
+[M1 preview](https://github.com/Tulipe1735/Prism/releases/tag/web-m1-preview.1). See the
 [rewrite plan](docs/rewrite-plan.md) (Chinese) for goals and milestones,
 [ADRs](docs/adr/) for decisions, and [GLOSSARY.md](GLOSSARY.md) for terms.
+
+To run the workbench from source and connect Windows and WSL Runners, see the
+[M1 acceptance guide](docs/guide/m1-preview.md) (Chinese).
 
 For the previous Windows desktop workbench, use
 [v0.6.1](https://github.com/Tulipe1735/Prism/releases/tag/v0.6.1); it no longer receives

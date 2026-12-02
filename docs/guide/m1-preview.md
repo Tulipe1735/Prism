@@ -1,0 +1,64 @@
+# M1 实机验收
+
+使用
+[Web M1 预览版](https://github.com/Tulipe1735/Prism/releases/tag/web-m1-preview.1)、Node.js
+22.18.0 或更新版本、pnpm 和可用的 Postgres 数据库。服务端启动时创建所需的表。
+
+## 启动服务端与工作台
+
+1. 在 Clerk Dashboard 为验收用应用启用 **Invite-only**
+   并发送邀请。受邀用户通过 Clerk 的 Account
+   Portal 接受邀请。服务端和工作台使用同一 Clerk 应用的密钥。[Clerk 访问模式](https://clerk.com/docs/guides/secure/restricting-access)
+   · [Clerk 邀请流程](https://clerk.com/docs/guides/users/inviting)
+2. 把 [服务端配置示例](../../apps/server/.env.example) 复制到 `apps/server/.env`。设置
+   `DATABASE_URL`、`CLERK_SECRET_KEY` 和 `PRISM_WEB_ORIGIN`。用
+   `openssl rand -base64 32` 生成
+   `PRISM_SECRET_KEY`，重启时沿用同一值，以便解密已保存的模型密钥。
+3. 把 [工作台配置示例](../../apps/web/.env.example) 复制到
+   `apps/web/.env.local`。填写 Clerk 的公开密钥和密钥，并把
+   `NEXT_PUBLIC_PRISM_SERVER_URL`
+   设置为浏览器可访问的服务端地址。生产构建在构建时读取此地址。
+4. 用手机验收时，使用手机和电脑都能访问的 HTTPS 地址。将工作台的实际来源填入
+   `PRISM_WEB_ORIGIN`（例如
+   `https://prism.example.com`，末尾无斜杠）。服务端入口需要支持 HTTP、SSE 和 WebSocket。
+
+在仓库根目录运行
+`pnpm install --frozen-lockfile`，然后在两个终端分别启动服务端和工作台。
+
+```sh
+pnpm --filter @prism/server exec node --env-file=.env src/main.ts
+pnpm --filter @prism/web dev
+```
+
+## 安装并连接验收用 Runner
+
+启动工作台后，在 Runner 面板复制连接命令，分别在 Windows PowerShell 和 WSL
+bash 中运行。预览版从 GitHub
+Release 安装 Runner。手动运行时，把示例域名换成实际服务端地址。
+
+```sh
+npm exec --yes --package=https://github.com/Tulipe1735/Prism/releases/download/web-m1-preview.1/tulipe1735-prism-runner-0.1.0.tgz -- prism-runner connect --server https://server.example.com
+```
+
+在各自的终端选择根目录和档位，再在工作台确认两个设备码。保持两个终端运行。Runner 直接在本机执行命令，命令没有操作系统沙箱。根目录约束文件工具和命令的初始工作目录，高风险命令判定只是防误操作的护栏。使用专门的测试目录和测试文件。
+
+## 核对远程执行闭环
+
+1. 在电脑 Chrome 和手机 Safari 登录同一受邀账号。在工作台设置 OpenAI 兼容的 Base
+   URL、模型密钥和模型名，重新打开设置，确认已保存状态。
+2. 确认工作台显示两台在线 Runner，分别为 Windows PowerShell 和 WSL bash。
+3. 在电脑上打开会话，请 Agent 查看 WSL 测试仓库最近的提交。确认审批卡显示 WSL
+   Runner、工作目录和命令。批准后观察输出，另发起一次调用并拒绝，确认会话记录拒绝结果。
+4. 将测试 Runner 切换到自动执行。确认普通目录列表命令直接运行，递归删除测试目录的命令仍请求审批。拒绝后确认目录仍在。
+5. 在根目录内读、写和编辑测试文件，尝试写入根目录以外的测试路径并确认 Runner 拒绝。用测试命令检查取消、超时和子进程退出。断开 Runner 后确认调用报告离线，重新连接后吊销令牌并确认 CLI 退出。
+6. 在手机上打开电脑发起的会话，核对历史、审批结果和工具输出，再发送一条消息继续会话。
+
+完整的验收条件见 [M1 验收标准](../rewrite-plan.md#m1远程执行闭环)。
+
+## 会话压缩与指令文件
+
+- 当待发送的会话上下文达到约 12 万字符，服务端用当前模型总结较早的条目，保留近期约 3.2 万字符及完整的工具调用与结果。工作台显示压缩记录，旧消息和工具输出仍可查阅。
+- Agent 首次调用根目录或其子目录里的工具时，Runner 按根目录到调用目录的顺序检查
+  `AGENTS.md`。如果发现当前上下文没有包含的指令，Runner 先把文件交给 Agent。Agent 阅读后重新决定是否调用工具，命令仍按所选审批模式执行。
+- 每份指令文件最多读取 16
+  KiB。Runner 以解析后的目录路径为准，跳过指向根目录外的指令文件。目录内的指令仅适用于该 Runner 上相应的目录树。

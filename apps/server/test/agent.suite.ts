@@ -442,6 +442,51 @@ describe("agent", () => {
   });
 
   describe("session log", () => {
+    it("compacts earlier context while preserving the tool group and original log", async () => {
+      const earlier = "old context ".repeat(6_250);
+      const output = "tool output ".repeat(4_100);
+      h.model.script(says("Earlier response."));
+      await send(earlier);
+      await events.idle();
+      const original = await entries();
+
+      h.model.script(
+        callsTool("call_long", "read_file", { runner: runnerId, path: "log.txt" }),
+        says("Earlier task and its decisions."),
+        says("Read the log."),
+      );
+      await send("Read log.txt.");
+      const call = await runner.next("call");
+      runner.send({
+        type: "result",
+        id: call.id,
+        result: { outcome: "ok", text: output },
+      });
+      await events.idle();
+
+      expect(h.model.requests[2]!.tools).toEqual([]);
+      const context = h.model.requests[3]!.messages;
+      expect(context[1]?.content).toContain("Earlier task and its decisions.");
+      expect(context.some(({ content }) => content === earlier)).toBe(false);
+      expect(context.slice(2).map(({ role }) => role)).toEqual(["assistant", "tool"]);
+      expect(context.at(-1)).toEqual({
+        role: "tool",
+        toolCallId: "call_long",
+        content: output,
+      });
+      const compacted = await entries();
+      expect(compacted.slice(0, original.length)).toEqual(original);
+      expect(compacted.at(-2)?.body).toMatchObject({ kind: "compaction" });
+      expect(compacted.at(-1)?.parentId).toBe(compacted.at(-2)?.id);
+
+      h.model.script(says("Continuing."));
+      await send("Continue.");
+      await events.idle();
+      expect(h.model.requests[4]!.messages[1]?.content).toContain(
+        "Earlier task and its decisions.",
+      );
+    });
+
     it("streams the same events to every open stream", async () => {
       const phone = await h.events("alice", sessionId);
       h.model.script(says("Hello."));

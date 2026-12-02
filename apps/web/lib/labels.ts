@@ -49,6 +49,7 @@ export const outcomeLabel: Record<
   cancelled: { label: "已取消", tone: "muted" },
   timeout: { label: "已超时", tone: "warning" },
   unavailable: { label: "Runner 不可用", tone: "danger" },
+  instructions: { label: "已加载指令", tone: "muted" },
 };
 
 /** Where a command runs when the call names no `cwd`. */
