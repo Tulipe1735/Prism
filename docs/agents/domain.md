@@ -5,7 +5,7 @@ This is a single-context project.
 ## Before exploring, read these
 
 - `GLOSSARY.md` at the project root
-- Relevant current interfaces under `docs/reference/`
+- `docs/rewrite-plan.md` for the target architecture and current milestone
 
 If either location does not exist, proceed silently. Domain documentation is created
 lazily when terms or decisions are actually resolved.
