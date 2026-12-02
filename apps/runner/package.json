@@ -1,0 +1,35 @@
+{
+  "name": "@tulipe1735/prism-runner",
+  "version": "0.1.0",
+  "description": "Connects this machine to Prism so its agent can run commands and edit files here, within the root directory and level you choose.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tulipe1735/Prism.git",
+    "directory": "apps/runner"
+  },
+  "bin": {
+    "prism-runner": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "tsup src/cli.ts --format esm --target node22 --clean --no-splitting",
+    "dev": "node src/cli.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ws": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@prism/protocol": "workspace:*",
+    "@types/ws": "8.18.2",
+    "tsup": "8.5.1"
+  }
+}
