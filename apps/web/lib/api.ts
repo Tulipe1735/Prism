@@ -27,6 +27,10 @@ export class ApiRequestError extends Error {
   }
 }
 
+export function errorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : "未知错误";
+}
+
 export interface ApiClientOptions {
   baseUrl: string;
   /** The signed-in user's session token; sent as `Authorization: Bearer`. */

@@ -116,6 +116,8 @@ body {
 .markdown td {
   border: 1px solid var(--border);
   padding: 0.25em 0.5em;
+  /* Cells wrap at spaces only; a wide table scrolls inside its own box. */
+  overflow-wrap: normal;
 }
 .markdown blockquote {
   border-left: 3px solid var(--border);
