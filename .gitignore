@@ -18,3 +18,4 @@ work/
 
 # Machine-specific project MCP configuration
 .codex/config.toml
+.claude/worktrees/

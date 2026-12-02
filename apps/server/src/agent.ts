@@ -32,12 +32,12 @@ const RUNNER_ARG = RunnerId.describe(
 const TOOLS: Record<ToolName, { description: string; args: z.ZodObject }> = {
   run_command: {
     description:
-      "Run a shell command on one Runner, in its shell. `cwd` defaults to the Runner's root directory. Output streams to the user.",
+      "Run a shell command on one Runner, in its shell. `cwd` defaults to the Runner's root directory. Output streams to the user; the result keeps the last 50,000 characters. Times out after 120 seconds unless `timeoutMs` is set.",
     args: RunCommandArgs,
   },
   read_file: {
     description:
-      "Read a text file on one Runner. `offset` is the 1-based first line; `limit` caps the number of lines.",
+      "Read a text file on one Runner. `offset` is the 1-based first line; `limit` caps the number of lines. Returns at most 2,000 lines or 50,000 characters and says where to continue.",
     args: ReadFileArgs,
   },
   write_file: {
