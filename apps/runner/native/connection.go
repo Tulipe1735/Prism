@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,25 +15,28 @@ import (
 )
 
 type toolCall struct {
-	Tool string    `json:"tool"`
-	Args *toolArgs `json:"args"`
+	Tool string
+	Args *toolArgs
 }
+
 type toolArgs struct {
 	Command   string
 	Cwd       *string
 	Path      string
 	TimeoutMS *int
-	Offset    *int
-	Limit     *int
+	Offset    *int64
+	Limit     *int64
 	Content   *string
 	OldText   string
 	NewText   *string
 }
+
 type cacheRequest struct {
-	Name     string
-	Revision string
-	Files    map[string]string
+	Name     string            `json:"name"`
+	Revision string            `json:"revision"`
+	Files    map[string]string `json:"files"`
 }
+
 type serverFrame struct {
 	Type              string
 	ID                string
@@ -46,82 +47,10 @@ type serverFrame struct {
 	Skill             *cacheRequest
 }
 
-var skillName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-var skillRevision = regexp.MustCompile(`^([a-f0-9]{40}|[a-f0-9]{64})$`)
-
 func parseFrame(data []byte) (serverFrame, error) {
-	var f serverFrame
-	if err := json.Unmarshal(data, &f); err != nil {
-		return f, err
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return f, err
-	}
-	valid := false
-	switch f.Type {
-	case "set_approval_mode":
-		valid = f.Mode == "ask" || f.Mode == "auto"
-	case "cache_skill":
-		if s := f.Skill; f.ID != "" && s != nil && len(s.Name) <= 64 && skillName.MatchString(s.Name) && skillRevision.MatchString(s.Revision) && s.Files != nil && len(s.Files) <= 10000 {
-			size := 0
-			valid = true
-			for name, data := range s.Files {
-				if len(name) == 0 || len(name) > 1024 {
-					valid = false
-					break
-				}
-				size += len(data)
-			}
-			valid = valid && size <= 6710000
-		}
-	case "approval":
-		valid = f.ID != "" && f.Granted != nil
-	case "cancel":
-		valid = f.ID != ""
-	case "call":
-		if f.ID == "" || f.Call == nil || f.Call.Args == nil {
-			break
-		}
-		if value := raw["knownInstructions"]; value != nil {
-			if f.KnownInstructions == nil {
-				break
-			}
-			var digests map[string]*string
-			if json.Unmarshal(value, &digests) != nil {
-				break
-			}
-			for _, digest := range digests {
-				if digest == nil {
-					return f, errors.New("invalid instruction digest")
-				}
-			}
-		}
-		var body struct{ Args map[string]json.RawMessage }
-		if json.Unmarshal(raw["call"], &body) != nil {
-			break
-		}
-		for _, key := range []string{"cwd", "timeoutMs", "offset", "limit"} {
-			if string(body.Args[key]) == "null" {
-				return f, errors.New("invalid null argument")
-			}
-		}
-		a := f.Call.Args
-		switch f.Call.Tool {
-		case "run_command":
-			valid = a.Command != "" && (a.Cwd == nil || *a.Cwd != "") && (a.TimeoutMS == nil || *a.TimeoutMS > 0 && *a.TimeoutMS <= 3600000)
-		case "read_file":
-			valid = a.Path != "" && (a.Offset == nil || *a.Offset > 0) && (a.Limit == nil || *a.Limit > 0)
-		case "write_file":
-			valid = a.Path != "" && a.Content != nil
-		case "edit_file":
-			valid = a.Path != "" && a.OldText != "" && a.NewText != nil
-		}
-	}
-	if !valid {
-		return f, errors.New("invalid Server frame")
-	}
-	return f, nil
+	var frame serverFrame
+	err := decodeServerMessage(data, "serverFrame", &frame)
+	return frame, err
 }
 
 type result map[string]any
@@ -135,10 +64,12 @@ type liveCall struct {
 	waiting  atomic.Bool
 }
 
-func serve(ctx context.Context, cfg config) int {
+const runnerHeartbeat = 30 * time.Second
+
+func serve(ctx context.Context, cfg config, heartbeat time.Duration) int {
 	delay := time.Second
 	for ctx.Err() == nil {
-		code, connected, err := connect(ctx, cfg)
+		code, connected, err := connect(ctx, cfg, heartbeat)
 		if code == 4401 || code == 4409 {
 			return code
 		}
@@ -159,7 +90,7 @@ func serve(ctx context.Context, cfg config) int {
 	return 0
 }
 
-func connect(parent context.Context, cfg config) (int, bool, error) {
+func connect(parent context.Context, cfg config, heartbeat time.Duration) (int, bool, error) {
 	endpoint, err := url.Parse(cfg.Server + "runner/connect")
 	if err != nil {
 		return 0, false, err
@@ -187,7 +118,6 @@ func connect(parent context.Context, cfg config) (int, bool, error) {
 	stop := context.AfterFunc(ctx, func() { ws.Close() })
 	defer stop()
 	ws.SetReadLimit(16 * 1024 * 1024)
-	const heartbeat = 30 * time.Second
 	_ = ws.SetReadDeadline(time.Now().Add(2 * heartbeat))
 	ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(2 * heartbeat)) })
 	go func() {

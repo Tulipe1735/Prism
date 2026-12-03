@@ -61,13 +61,18 @@ export const InstallSkillsRequest = z.object({
 });
 export const UpdateSkillRequest = z.object({ enabled: z.boolean() });
 
+const maxSkillFiles = 10_000;
+const maxSkillFileCharacters = 6_710_000;
+
 export const SkillFiles = z
   .record(z.string().min(1).max(1024), z.string())
   .refine(
     (files) =>
-      Object.keys(files).length <= 10_000 &&
-      Object.values(files).reduce((bytes, file) => bytes + file.length, 0) <= 6_710_000,
-  );
+      Object.keys(files).length <= maxSkillFiles &&
+      Object.values(files).reduce((length, file) => length + file.length, 0) <=
+        maxSkillFileCharacters,
+  )
+  .meta({ maxProperties: maxSkillFiles, maxTotalStringLength: maxSkillFileCharacters });
 export const CachedSkill = z.object({
   name: SkillName,
   revision: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),

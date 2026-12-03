@@ -195,12 +195,12 @@ func fileTool(fs fileAccess, name, target, tool string, args *toolArgs) result {
 			return failure(err)
 		}
 		defer file.Close()
-		offset, limit := 1, 2000
+		offset, limit := int64(1), int64(2000)
 		if args.Offset != nil {
 			offset = *args.Offset
 		}
 		if args.Limit != nil {
-			limit = min(*args.Limit, limit)
+			limit = *args.Limit
 		}
 		text, err := readLines(file, target, offset, limit)
 		if err != nil {
@@ -226,7 +226,7 @@ func fileTool(fs fileAccess, name, target, tool string, args *toolArgs) result {
 			return failure(err)
 		}
 		old, replacement := args.OldText, *args.NewText
-		if bytes.Contains(b, []byte("\r\n")) && !strings.Contains(old, "\r\n") {
+		if bytes.Contains(b, []byte("\r\n")) && !strings.ContainsRune(old, '\r') {
 			old = strings.ReplaceAll(old, "\n", "\r\n")
 			replacement = strings.ReplaceAll(replacement, "\n", "\r\n")
 		}
@@ -257,7 +257,7 @@ func putFile(fs fileAccess, name, text string) error {
 	return err
 }
 
-func readLines(file io.Reader, target string, offset, limit int) (string, error) {
+func readLines(file io.Reader, target string, offset, limit int64) (string, error) {
 	reader := bufio.NewReaderSize(file, 8192)
 	prefix, err := reader.Peek(8000)
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -266,8 +266,11 @@ func readLines(file io.Reader, target string, offset, limit int) (string, error)
 	if bytes.IndexByte(prefix, 0) >= 0 {
 		return "", fmt.Errorf("%s is a binary file", target)
 	}
+	const characterLimit = 50000
 	var output strings.Builder
-	line, shown, size := 1, 0, 0
+	var lines, shown int64
+	size := 0
+	filled := false
 	for {
 		part, more, err := reader.ReadLine()
 		if errors.Is(err, io.EOF) {
@@ -276,44 +279,50 @@ func readLines(file io.Reader, target string, offset, limit int) (string, error)
 		if err != nil {
 			return "", err
 		}
+		lines++
+		collect := lines >= offset && shown < limit && !filled
 		var data bytes.Buffer
 		for {
-			if line >= offset && data.Len() < 4*50000 {
-				data.Write(part[:min(len(part), 4*50000-data.Len())])
+			if collect && data.Len() < 4*characterLimit {
+				data.Write(part[:min(len(part), 4*characterLimit-data.Len())])
 			}
 			if !more {
 				break
 			}
 			part, more, err = reader.ReadLine()
+			if errors.Is(err, io.EOF) {
+				break
+			}
 			if err != nil {
 				return "", err
 			}
 		}
-		if line >= offset {
-			if shown == limit || size >= 50000 {
-				return output.String() + fmt.Sprintf("\n\n[Continue with offset %d.]", line), nil
-			}
-			text := strings.ToValidUTF8(data.String(), "\uFFFD")
-			units := utf16.Encode([]rune(text))
-			if len(units) > 50000-size {
-				if shown == 0 {
-					output.WriteString(string(utf16.Decode(units[:50000])))
-					line++
-				}
-				return output.String() + fmt.Sprintf("\n\n[Continue with offset %d.]", line), nil
-			}
-			if shown > 0 {
-				output.WriteByte('\n')
-				size++
-			}
-			output.WriteString(text)
-			size += len(units)
-			shown++
+		if !collect {
+			continue
 		}
-		line++
+		text := strings.ToValidUTF8(data.String(), "\uFFFD")
+		units := utf16.Encode([]rune(text))
+		if len(units) > characterLimit-size {
+			filled = true
+			if shown == 0 {
+				output.WriteString(string(utf16.Decode(units[:characterLimit])))
+				shown++
+			}
+			continue
+		}
+		if shown > 0 {
+			output.WriteByte('\n')
+		}
+		output.WriteString(text)
+		size += len(units) + 1
+		shown++
 	}
 	if shown == 0 {
-		return fmt.Sprintf("[%s has %d lines.]", target, line-1), nil
+		return fmt.Sprintf("[%s has %d lines.]", target, lines), nil
+	}
+	last := offset + shown - 1
+	if last < lines {
+		return output.String() + fmt.Sprintf("\n\n[Showing lines %d-%d of %d. Continue with offset %d.]", offset, last, lines, last+1), nil
 	}
 	return output.String(), nil
 }

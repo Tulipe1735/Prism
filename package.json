@@ -16,8 +16,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "test": "vitest run",
-    "typecheck": "pnpm -r typecheck"
+    "test": "pnpm runner:schema --check && pnpm --filter @tulipe1735/prism-runner test:native && vitest run",
+    "typecheck": "pnpm -r typecheck",
+    "runner:schema": "node packages/protocol/scripts/runner-schema.ts"
   },
   "devDependencies": {
     "@antfu/eslint-config": "4.0.1",

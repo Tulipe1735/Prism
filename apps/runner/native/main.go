@@ -127,7 +127,7 @@ func run(ctx context.Context, args []string) error {
 		return fmt.Errorf("Runner root is unavailable; run with --reset: %w", err)
 	}
 	fmt.Printf("%s (%s, %s): %s in %s\n", cfg.Name, cfg.Environment, cfg.Shell, cfg.Level, cfg.Root)
-	switch serve(ctx, cfg) {
+	switch serve(ctx, cfg, runnerHeartbeat) {
 	case 4401:
 		cfg.Token = ""
 		if err := saveConfig(filename, cfg); err != nil {
@@ -141,19 +141,26 @@ func run(ctx context.Context, args []string) error {
 }
 
 func detectPlatform() (string, string, error) {
-	switch runtime.GOOS {
+	var data []byte
+	if runtime.GOOS == "linux" {
+		data, _ = os.ReadFile("/proc/version")
+	}
+	return platformDescription(runtime.GOOS, string(data))
+}
+
+func platformDescription(platform, procVersion string) (string, string, error) {
+	switch platform {
 	case "windows":
 		return "windows", "powershell", nil
 	case "darwin":
 		return "macos", "bash", nil
 	case "linux":
-		data, _ := os.ReadFile("/proc/version")
-		if strings.Contains(strings.ToLower(string(data)), "microsoft") {
+		if strings.Contains(strings.ToLower(procVersion), "microsoft") {
 			return "wsl", "bash", nil
 		}
 		return "linux", "bash", nil
 	default:
-		return "", "", fmt.Errorf("unsupported platform %s", runtime.GOOS)
+		return "", "", fmt.Errorf("unsupported platform %s", platform)
 	}
 }
 
@@ -291,7 +298,7 @@ var deviceClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func post(ctx context.Context, endpoint string, body any, out any) error {
+func post(ctx context.Context, endpoint string, body any, schema string, out any) error {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
@@ -309,7 +316,15 @@ func post(ctx context.Context, endpoint string, body any, out any) error {
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return fmt.Errorf("%s returned HTTP %d", endpoint, res.StatusCode)
 	}
-	return json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(out)
+	const responseLimit = 65536
+	data, err := io.ReadAll(io.LimitReader(res.Body, responseLimit+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > responseLimit {
+		return errors.New("device authorization response is too large")
+	}
+	return decodeServerMessage(data, schema, out)
 }
 
 func bind(ctx context.Context, cfg *config) error {
@@ -320,13 +335,12 @@ func bind(ctx context.Context, cfg *config) error {
 		IntervalSeconds  int
 		ExpiresInSeconds int
 	}
-	if err := post(ctx, cfg.Server+"runner/device", map[string]any{"runner": cfg.description}, &code); err != nil {
+	if err := post(ctx, cfg.Server+"runner/device", map[string]any{"runner": cfg.description}, "deviceStart", &code); err != nil {
 		return err
 	}
 	link, err := url.Parse(code.VerificationURL)
 	if err != nil || link.Hostname() == "" || (link.Scheme != "http" && link.Scheme != "https") ||
-		code.DeviceCode == "" || code.UserCode == "" || code.IntervalSeconds <= 0 ||
-		code.ExpiresInSeconds <= 0 || code.ExpiresInSeconds > 86400 || code.IntervalSeconds > code.ExpiresInSeconds {
+		code.ExpiresInSeconds > 86400 || code.IntervalSeconds > code.ExpiresInSeconds {
 		return errors.New("invalid device authorization response")
 	}
 	fmt.Printf("To connect this Runner, open %s\nand enter the code %s\n", link, code.UserCode)
@@ -340,15 +354,12 @@ func bind(ctx context.Context, cfg *config) error {
 			return errors.New("the code expired before anyone confirmed it; run the command again")
 		case <-ticker.C:
 			var reply struct{ Status, RunnerID, Token string }
-			if err := post(deadline, cfg.Server+"runner/device/token", map[string]string{"deviceCode": code.DeviceCode}, &reply); err != nil {
+			if err := post(deadline, cfg.Server+"runner/device/token", map[string]string{"deviceCode": code.DeviceCode}, "deviceToken", &reply); err != nil {
 				return err
 			}
 			switch reply.Status {
 			case "pending":
 			case "approved":
-				if reply.RunnerID == "" || reply.Token == "" {
-					return errors.New("invalid approved device response")
-				}
 				cfg.RunnerID, cfg.Token = reply.RunnerID, reply.Token
 				return nil
 			case "expired":
