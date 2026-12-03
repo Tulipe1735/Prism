@@ -93,8 +93,10 @@ MCP 写入并核对结果。
 
 ### M3：Runner 本地 MCP
 
-stdio MCP（包括自写的 Python MCP）配置在
-`~/.prism-runner/mcp.json`，由 Runner 启动；连接时上报工具列表，调用经 Runner 转发。
+实现见 [Runner 本地 MCP](guide/runner-mcp.md)。
+
+待实机验收：在 Windows PowerShell 与 WSL Runner 上启动本地 stdio
+MCP（含 Python 服务器），从工作台核对工具数量和失败状态，并在会话中分别批准、拒绝一次调用。
 
 ### M4：命令沙箱
 
