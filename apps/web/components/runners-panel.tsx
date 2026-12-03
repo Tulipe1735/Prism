@@ -2,10 +2,11 @@ import type {
   ApprovalMode,
   RunnerId,
   RunnerMcpView,
+  RunnerSandbox,
   RunnerView,
 } from "@prism/protocol";
 import type { ApiClient } from "../lib/api.ts";
-import { Check, Copy, Folder, Plug } from "lucide-react";
+import { Check, Copy, Folder, Plug, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { errorMessage } from "../lib/api.ts";
 import {
@@ -111,6 +112,13 @@ function RunnerCard({
       ) : (
         <p className="mt-1 text-xs text-muted">尚未连接</p>
       )}
+      {runner.online && runner.sandbox && (
+        <Sandbox
+          sandbox={runner.sandbox}
+          root={runner.scope?.root}
+          writableDirs={runner.scope?.writableDirs ?? []}
+        />
+      )}
       {runner.online && runner.mcp && <McpServers mcp={runner.mcp} />}
       <div
         role="group"
@@ -171,6 +179,49 @@ function RunnerCard({
       )}
       {error && <p className="mt-2 text-xs break-all text-danger">{error}</p>}
     </li>
+  );
+}
+
+const sandboxKind: Record<
+  Extract<RunnerSandbox, { status: "active" }>["kind"],
+  string
+> = { landlock: "Landlock", seatbelt: "Seatbelt" };
+
+/** Whether root-write commands are confined; an unavailable sandbox says why. */
+function Sandbox({
+  sandbox,
+  root,
+  writableDirs,
+}: {
+  sandbox: RunnerSandbox;
+  root: string | undefined;
+  writableDirs: string[];
+}) {
+  if (sandbox.status === "unavailable") {
+    return (
+      <p className="mt-1 flex items-start gap-1 text-xs text-warning">
+        <ShieldAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+        <span className="break-all">{`命令无沙箱：${sandbox.reason}`}</span>
+      </p>
+    );
+  }
+  const extra = writableDirs.filter((dir) => dir !== root);
+  return (
+    <div className="mt-1 text-xs text-muted">
+      <p className="flex items-center gap-1">
+        <ShieldCheck className="size-3.5 shrink-0 text-success" aria-hidden />
+        {`命令写入受限 · ${sandboxKind[sandbox.kind]}`}
+      </p>
+      {extra.length > 0 && (
+        <ul aria-label="额外可写目录" className="mt-0.5 pl-4.5 font-mono">
+          {extra.map((dir) => (
+            <li key={dir} className="break-all">
+              {dir}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

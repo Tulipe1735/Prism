@@ -294,6 +294,34 @@ describe("RunnersPanel", () => {
     expect(text).toContain("exit status 1");
   });
 
+  it("shows an active sandbox and the directories it lets commands write", () => {
+    const text = panel(
+      RunnerView.parse({
+        ...runner(null),
+        scope: {
+          root: "/home/me/work",
+          level: "root-write",
+          writableDirs: ["/home/me/work", "/tmp", "/home/me/.cache"],
+        },
+        sandbox: { status: "active", kind: "landlock" },
+      }),
+    );
+
+    expect(text).toContain("命令写入受限 · Landlock");
+    expect(text).toContain("/tmp /home/me/.cache");
+  });
+
+  it("says why commands run without a sandbox", () => {
+    const text = panel(
+      RunnerView.parse({
+        ...runner(null),
+        sandbox: { status: "unavailable", reason: "Landlock ABI 1 is available" },
+      }),
+    );
+
+    expect(text).toContain("命令无沙箱：Landlock ABI 1 is available");
+  });
+
   it("shows an invalid mcp.json", () => {
     expect(panel(runner({ servers: [], error: "unexpected end of JSON" }))).toContain(
       "mcp.json：unexpected end of JSON",
