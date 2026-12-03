@@ -23,13 +23,13 @@ When changing the model client, read the
 
 The Server can reach every online Runner, so the Runner is where safety is enforced.
 
-- The Runner owns its permission scope (root directory and level). Only the user, on
-  that machine, sets it. The Server may switch a Runner's approval mode and nothing
-  else.
+- The Runner owns its permission scope, including the root directory, level, and extra
+  writable directories. Only the user on that machine sets it. The Server may switch a
+  Runner's approval mode and nothing else.
 - The Runner validates every Server message against `packages/protocol` before acting
   and resolves every file path against its root directory.
-- Commands run without an OS sandbox until M4. High-risk command detection is a
-  guardrail; user-facing docs say so wherever commands are described.
+- The Runner applies OS write confinement to root-write commands when available and
+  reports when it is unavailable. High-risk command detection is a guardrail.
 - Model keys and MCP OAuth tokens stay encrypted at rest and stay on the Server.
   Responses to the browser carry only whether a secret is set.
 - `web_fetch` refuses private and metadata addresses and re-checks after every redirect.

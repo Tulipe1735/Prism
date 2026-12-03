@@ -47,13 +47,14 @@ Windows PowerShell 中使用
 
 启动工作台后，在 Runner 面板复制连接命令，分别在 Windows PowerShell 和 WSL
 bash 中运行。预览版从 GitHub
-Release 安装 Runner。手动运行时，把示例域名换成实际服务端地址。
+Release 安装 Runner。发布包搭配对应版本的服务端使用。从当前源码启动服务端时，使用同一源码构建 Runner。手动运行时，把示例域名换成实际服务端地址。
 
 ```sh
 npm exec --yes --package=https://github.com/Tulipe1735/Prism/releases/download/web-m1-preview.1/tulipe1735-prism-runner-0.1.0.tgz -- prism-runner connect --server https://server.example.com
 ```
 
-在各自的终端选择根目录和档位，再在工作台确认两个设备码。保持两个终端运行。Runner 直接在本机执行命令，命令没有操作系统沙箱。根目录约束文件工具和命令的初始工作目录，高风险命令判定只是防误操作的护栏。使用专门的测试目录和测试文件。
+在各自的终端选择根目录和档位，再在工作台确认两个设备码。保持两个终端运行。Runner 在本机执行命令。当前源码构建的 Runner 在支持沙箱的 WSL 上限制「根目录内可写」档位的命令写入，读取仍可访问根目录外。Windows 和旧 M1 预览包没有命令沙箱。审批和高风险判定是防误操作的护栏。使用专门的测试目录和测试文件。详见
+[Runner 命令沙箱](runner-sandbox.md)。
 
 ## 核对远程执行闭环
 

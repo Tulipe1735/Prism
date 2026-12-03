@@ -2,8 +2,9 @@
 
 Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `v0.6.1`。为什么这样做见
 [ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 、
-[ADR 0002](adr/0002-skills-live-in-the-account.md) 与
-[ADR 0003](adr/0003-native-go-runner-with-npm-launcher.md)，术语见
+[ADR 0002](adr/0002-skills-live-in-the-account.md)、
+[ADR 0003](adr/0003-native-go-runner-with-npm-launcher.md) 与
+[ADR 0004](adr/0004-root-write-command-sandbox.md)，术语见
 [GLOSSARY.md](../GLOSSARY.md)。本文描述目标与里程碑；已实现的行为写进对应的指南或参考文档，并从这里删掉相应条目。
 
 ## 目标结构
@@ -58,7 +59,8 @@ M1 第一步一次性删除旧产品，不保留兼容层：
 | 完全访问     | 不限                       | 不审批                                           |
 
 高风险命令由 Runner 判定：递归删除或移动（`rm -r`、`Remove-Item -Recurse`、覆盖式
-`mv`）、提权（`sudo`、`runas`）、安装或卸载系统软件包、命令中写出根目录以外的路径。git 操作与无法解析的命令不计入。判定命中时请求审批，不直接拒绝。文档必须写明：命令没有沙箱，这套判定是防误操作的护栏，不是安全边界。
+`mv`）、提权（`sudo`、`runas`）、安装或卸载系统软件包、命令中写出根目录以外的路径。git 操作与无法解析的命令不计入。判定命中时请求审批，不直接拒绝。这套判定是防误操作的护栏。命令的操作系统写入约束见
+[Runner 命令沙箱](guide/runner-sandbox.md)。
 
 ## 服务端
 
@@ -100,7 +102,11 @@ MCP（含 Python 服务器），从工作台核对工具数量和失败状态，
 
 ### M4：命令沙箱
 
-先做 WSL 与 macOS，让根目录约束覆盖命令。
+实现见 [Runner 命令沙箱](guide/runner-sandbox.md)。
+
+- 待实机验收：在 ABI
+  3 或更新的 WSL 和 macOS 上验证沙箱状态、允许的写入位置、根目录外写入拒绝、取消与超时。
+- 后续：研究屏蔽 systemd 用户总线、Docker 等本地服务套接字，限制沙箱外的间接写入。
 
 ### M5：macOS Runner
 
