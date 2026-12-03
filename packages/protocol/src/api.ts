@@ -6,6 +6,7 @@ import {
   PermissionScope,
   RunnerDescription,
   RunnerId,
+  RunnerSandbox,
   ToolCall,
   ToolCallId,
   ToolResult,
@@ -46,6 +47,8 @@ export const RunnerView = RunnerDescription.extend({
   online: z.boolean(),
   /** The scope the Runner reported on its latest connection; null before the first. */
   scope: PermissionScope.nullable(),
+  /** Sandbox reported by the online Runner. Null while offline or outside root-write. */
+  sandbox: RunnerSandbox.nullish(),
   approvalMode: ApprovalMode,
   /** Latest report on this connection. Null while offline or before discovery. */
   mcp: RunnerMcpView.nullable(),

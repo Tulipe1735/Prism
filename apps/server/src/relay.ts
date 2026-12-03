@@ -6,7 +6,6 @@ import {
   type ApprovalMode,
   type CachedSkill,
   type OutputStream,
-  type PermissionScope,
   RunnerCloseCode,
   RunnerFrame,
   type RunnerId,
@@ -20,6 +19,8 @@ import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import { bearerToken } from "./auth.ts";
 
 export const RUNNER_CONNECT_PATH = "/runner/connect";
+
+export type ReportedScope = Extract<RunnerFrame, { type: "hello" }>["scope"];
 
 /** What the agent hears about one call while the Runner works on it. */
 export interface CallHooks {
@@ -39,7 +40,7 @@ interface LiveCall {
 interface Connection {
   socket: WebSocket;
   /** Set by `hello`; until then the Runner is not online and takes no calls. */
-  scope: PermissionScope | null;
+  scope: ReportedScope | null;
   mcp: RunnerMcpReport | null;
   /** Keyed by a wire id the relay mints, never by a model's tool call id. */
   calls: Map<ToolCallId, LiveCall>;
@@ -59,7 +60,7 @@ export class Relay {
   readonly #identify: (token: string) => Promise<RunnerId | null>;
   readonly #greet: (
     runnerId: RunnerId,
-    scope: PermissionScope,
+    scope: ReportedScope,
   ) => Promise<ApprovalMode | null>;
   readonly #heartbeat: ReturnType<typeof setInterval>;
 
@@ -67,7 +68,7 @@ export class Relay {
     /** The Runner a token belongs to; null when unknown or revoked. */
     identify: (token: string) => Promise<RunnerId | null>;
     /** Stores the reported scope; returns the approval mode, or null once revoked. */
-    greet: (runnerId: RunnerId, scope: PermissionScope) => Promise<ApprovalMode | null>;
+    greet: (runnerId: RunnerId, scope: ReportedScope) => Promise<ApprovalMode | null>;
   }) {
     this.#identify = options.identify;
     this.#greet = options.greet;
@@ -103,8 +104,8 @@ export class Relay {
     });
   }
 
-  isOnline(runnerId: RunnerId): boolean {
-    return this.#connections.get(runnerId)?.scope != null;
+  reportedScope(runnerId: RunnerId): ReportedScope | null {
+    return this.#connections.get(runnerId)?.scope ?? null;
   }
 
   mcpReport(runnerId: RunnerId): RunnerMcpReport | null {

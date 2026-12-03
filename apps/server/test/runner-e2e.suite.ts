@@ -90,6 +90,7 @@ describe("real Runner CLI", () => {
     binary = path.join(binaries, "prism-runner");
     await promisify(execFile)("go", ["build", "-o", binary, "."], {
       cwd: NATIVE_RUNNER,
+      env: { ...process.env, CGO_ENABLED: "0" },
     });
   }, 120_000);
 
@@ -117,7 +118,7 @@ describe("real Runner CLI", () => {
     }
     output = "";
     cli = spawn(binary, ["connect", "--server", h.url, "--name", "e2e-runner"], {
-      env: { ...process.env, HOME: home },
+      env: { ...process.env, HOME: home, LC_ALL: "C" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     cli.stdout!.on("data", (chunk) => (output += String(chunk)));
@@ -135,7 +136,7 @@ describe("real Runner CLI", () => {
     const runner = await until("the Runner to come online", async () =>
       (await runners()).find((r) => r.name === "e2e-runner" && r.online),
     );
-    expect(runner.scope).toEqual({ root, level });
+    expect(runner.scope).toMatchObject({ root, level });
     return runner.id;
   }
 
@@ -211,6 +212,53 @@ describe("real Runner CLI", () => {
     );
     expect(config).toMatchObject({ runnerId, root, level: "root-write" });
   });
+
+  it.skipIf(process.platform !== "linux")(
+    "reports Landlock and returns the OS denial after approval",
+    async ({ skip }) => {
+      const runner = await online();
+      const view = (await runners()).find(({ id }) => id === runner)!;
+      if (view.sandbox?.status === "unavailable") {
+        expect(view.sandbox.reason).toBeTruthy();
+        skip(view.sandbox.reason);
+      }
+      expect(view.sandbox).toMatchObject({ status: "active", kind: "landlock" });
+      expect(view.scope?.writableDirs).toEqual(expect.arrayContaining([root, "/tmp"]));
+      expect((await h.api("bob", "GET", "/runners")).body).toEqual([]);
+
+      // The test fixtures live under /tmp, which Landlock intentionally allows.
+      const outside = await mkdtemp("/dev/shm/prism-e2e-outside-");
+      try {
+        const target = path.join(outside, "denied.txt");
+        const { id, events } = await session();
+        h.model.script(
+          callsTool("outside", "run_command", {
+            runner,
+            command: `printf x > "${target}"`,
+          }),
+          says("The operating system denied the write."),
+        );
+        await send(id, "Try writing outside the Runner's allowed directories.");
+        expect((await approve(id, events, true)).toolCallId).toBe("outside");
+        expect(await toolResult(events)).toMatchObject({
+          outcome: "ok",
+          exitCode: 1,
+          text: expect.stringContaining("Permission denied"),
+        });
+        await events.idle();
+        expect(h.model.requests[0]?.messages[0]?.content).toContain(
+          "command write sandbox: active (landlock)",
+        );
+        expect(h.model.requests[1]?.messages.at(-1)).toMatchObject({
+          role: "tool",
+          content: expect.stringMatching(/Permission denied[\s\S]*\[exit code 1\]/),
+        });
+        expect(existsSync(target)).toBe(false);
+      } finally {
+        await rm(outside, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("auto mode runs a plain command directly and still asks before rm -r", async () => {
     const runnerId = await online();

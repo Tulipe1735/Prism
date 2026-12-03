@@ -165,7 +165,13 @@ function systemPrompt(
               })),
               error: report.error,
             };
-            return `- id: ${runner.id}; name: ${runner.name}; environment: ${runner.environment}; shell: ${runner.shell}; root: ${runner.scope?.root ?? "unknown"}; level: ${runner.scope?.level ?? "unknown"}; approval mode: ${runner.approvalMode}; local MCP: ${JSON.stringify(mcp)}`;
+            const sandbox =
+              runner.sandbox?.status === "active"
+                ? `active (${runner.sandbox.kind}); commands and child processes can read outside the root, and direct file writes are confined to ${JSON.stringify([...(runner.scope?.writableDirs ?? []), ...(runner.sandbox.writableFiles ?? [])])}; approval does not expand this list`
+                : runner.sandbox?.status === "unavailable"
+                  ? `unavailable (${runner.sandbox.reason}); commands run without OS write confinement`
+                  : "not applied";
+            return `- id: ${runner.id}; name: ${runner.name}; environment: ${runner.environment}; shell: ${runner.shell}; root: ${runner.scope?.root ?? "unknown"}; level: ${runner.scope?.level ?? "unknown"}; approval mode: ${runner.approvalMode}; command write sandbox: ${sandbox}; local MCP: ${JSON.stringify(mcp)}`;
           }),
         ].join("\n"),
   ].join("\n\n");

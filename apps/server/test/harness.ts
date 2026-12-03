@@ -164,7 +164,7 @@ export class FakeRunner {
 
   /** Says hello and returns the approval mode the Server pushes back. */
   async hello(scope: PermissionScope = DEFAULT_SCOPE): Promise<string> {
-    this.send({ type: "hello", version: "0.1.0", scope });
+    this.send({ type: "hello", version: "0.1.0", scope: { ...scope, sandbox: null } });
     return (await this.next("set_approval_mode")).mode;
   }
 

@@ -33,10 +33,23 @@ export const RunnerDescription = z.object({
 });
 export type RunnerDescription = z.infer<typeof RunnerDescription>;
 
+/** Whether root-write command execution is confined by the OS. */
+export const RunnerSandbox = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("active"),
+    kind: z.enum(["landlock", "seatbelt"]),
+    writableFiles: z.array(z.string().min(1)).optional(),
+  }),
+  z.object({ status: z.literal("unavailable"), reason: z.string().min(1) }),
+]);
+export type RunnerSandbox = z.infer<typeof RunnerSandbox>;
+
 /** The Runner's local permission scope, reported on every connection. */
 export const PermissionScope = z.object({
   root: z.string().min(1),
   level: PermissionLevel,
+  /** Effective directory allowlist for an active command sandbox. */
+  writableDirs: z.array(z.string().min(1)).optional(),
 });
 export type PermissionScope = z.infer<typeof PermissionScope>;
 
@@ -144,7 +157,7 @@ export const RunnerFrame = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("hello"),
     version: z.string().min(1),
-    scope: PermissionScope,
+    scope: PermissionScope.extend({ sandbox: RunnerSandbox.nullable() }),
   }),
   RunnerMcpReport.extend({ type: z.literal("mcp_servers") }),
   z.object({
