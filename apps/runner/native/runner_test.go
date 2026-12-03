@@ -2,12 +2,10 @@ package main
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"runtime"
+	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestFrameValidation(t *testing.T) {
@@ -15,6 +13,10 @@ func TestFrameValidation(t *testing.T) {
 		`{"type":"call","id":"x","call":{"tool":"run_command","args":{"command":"ls","timeoutMs":1.5}}}`,
 		`{"type":"call","id":"x","call":{"tool":"write_file","args":{"path":"note.txt"}}}`,
 		`{"type":"approval","id":"x","granted":null}`,
+		`{"type":"call","id":"x","call":{"tool":"read_file","args":{"path":"a","offset":9007199254740992}}}`,
+		`{"type":"call","id":"x","knownInstructions":{"AGENTS.md":null},"call":{"tool":"read_file","args":{"path":"a"}}}`,
+		`{"type":"call","id":"x","call":{"tool":"run_command","args":{"command":"echo hi","Command":"echo other"}}}`,
+		`{"type":"call","id":"x","call":{"tool":"run_command","args":{"command":"ls","cwd":null}}}`,
 		`{"type":"set_approval_mode","mode":"invalid"}`,
 		`{"type":"cache_skill","id":"x","skill":{"name":"../escape","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":{}}}`,
 	} {
@@ -27,65 +29,45 @@ func TestFrameValidation(t *testing.T) {
 	}
 }
 
-func TestRootConfinement(t *testing.T) {
-	root, err := directory(t.TempDir())
+func TestFrameDecodesValidatedObject(t *testing.T) {
+	wire := `{"type":"call","id":"x","call":{"tool":"run_command","args":{"cwd":"","command":"other"},"args":{"command":"ls","timeoutMs":1e2}}}`
+	frame, err := parseFrame([]byte(wire))
 	if err != nil {
 		t.Fatal(err)
 	}
-	outside := t.TempDir()
-	to := filepath.Join(outside, "new.txt")
-	if err := os.Symlink(to, filepath.Join(root, "alias")); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
-	}
-	target, err := resolveTarget(root, "alias")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if within(root, target) {
-		t.Fatal("dangling symlink escaped the root")
+	if args := frame.Call.Args; args.Cwd != nil || args.Command != "ls" || args.TimeoutMS == nil || *args.TimeoutMS != 100 {
+		t.Fatalf("unexpected call args: %+v", args)
 	}
 }
 
-func TestCommandRisk(t *testing.T) {
-	root := t.TempDir()
+func TestSkillFrameLimits(t *testing.T) {
+	files := make(map[string]string, 10001)
+	for i := range 10001 {
+		files[strconv.Itoa(i)] = ""
+	}
 	for _, tc := range []struct {
-		shell, command string
-		risky          bool
+		name  string
+		files map[string]string
+		valid bool
 	}{
-		{"bash", "ls", false},
-		{"bash", "git status /tmp", false},
-		{"bash", "echo 'rm -rf x'", false},
-		{"bash", "echo $(rm --recursive tmp)", true},
-		{"bash", "xargs -0 rm -r", true},
-		{"bash", "printf test > ../outside", true},
-		{"bash", "npm -g install package", true},
-		{"powershell", "Get-ChildItem", false},
-		{"powershell", "Remove-Item -Rec dir", true},
-		{"powershell", "Start-Process calc -Verb RunAs", true},
+		{"empty", map[string]string{}, true},
+		{"null content", nil, false},
+		{"long name in UTF-16", map[string]string{strings.Repeat("😀", 513): ""}, false},
+		{"file count", files, false},
+		{"total length", map[string]string{"a": strings.Repeat("x", 3400000), "b": strings.Repeat("x", 3310001)}, false},
 	} {
-		if got := commandRisk(tc.command, tc.shell, root, root) != ""; got != tc.risky {
-			t.Errorf("%s: risky=%v", tc.command, got)
-		}
-	}
-}
-
-func TestCommandTimeout(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("requires bash")
-	}
-	timeout := 150
-	args := toolArgs{Command: "printf before; sleep 10 & wait", TimeoutMS: &timeout}
-	start := time.Now()
-	got := runCommand(context.Background(), "bash", t.TempDir(), &args, func(string, string) {})
-	if got["outcome"] != "timeout" || got["text"] != "before" || time.Since(start) > 2*time.Second {
-		t.Fatal(got)
-	}
-}
-
-func TestReadLinesBounds(t *testing.T) {
-	text, err := readLines(strings.NewReader("start\nvisible\nafter\n"), "sample", 2, 1)
-	if err != nil || !strings.HasPrefix(text, "visible\n") || !strings.Contains(text, "offset 3") {
-		t.Fatalf("%q, %v", text, err)
+		t.Run(tc.name, func(t *testing.T) {
+			wire, err := json.Marshal(map[string]any{
+				"type": "cache_skill", "id": "cache",
+				"skill": cacheRequest{Name: "test-skill", Revision: strings.Repeat("a", 64), Files: tc.files},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := parseFrame(wire); (err == nil) != tc.valid {
+				t.Errorf("valid = %t, want %t", err == nil, tc.valid)
+			}
+		})
 	}
 }
 

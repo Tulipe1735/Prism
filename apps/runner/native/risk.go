@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -107,6 +108,7 @@ var (
 	pacmanFlag     = regexp.MustCompile(`^-[SRU]`)
 	redirectPrefix = regexp.MustCompile(`^(?:\d*|&)(?:>>?|<)&?`)
 	winPath        = regexp.MustCompile(`(?i)^(?:[a-z]:[\\/]|\\\\)`)
+	winVolume      = regexp.MustCompile(`(?i)^(?:[a-z]:|//[^/]+/[^/]+)`)
 )
 
 func commandName(word, shell string) string {
@@ -169,12 +171,37 @@ func commandRisk(command, shell, root, cwd string) string {
 			if shell == "powershell" {
 				absolute = winPath.MatchString(word)
 			}
-			if (parent || home || absolute) && !within(root, commandPath(cwd, word)) {
+			if (parent || home || absolute) && !commandPathWithin(shell, root, cwd, word) {
 				return "Path outside the root directory: " + word
 			}
 		}
 	}
 	return ""
+}
+
+func commandPathWithin(shell, root, cwd, word string) bool {
+	if shell != "powershell" || !winPath.MatchString(root) {
+		return within(root, commandPath(cwd, word))
+	}
+	// PowerShell paths use case-insensitive drive and share names.
+	normalize := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, `\`, "/")) }
+	root, cwd, word = normalize(root), normalize(cwd), normalize(word)
+	if word == "~" || strings.HasPrefix(word, "~/") {
+		home, _ := os.UserHomeDir()
+		word = normalize(home) + word[1:]
+	}
+	volume := winVolume.FindString(cwd)
+	switch {
+	case winVolume.MatchString(word):
+		volume = winVolume.FindString(word)
+		word = strings.TrimPrefix(word, volume)
+	case !strings.HasPrefix(word, "/"):
+		word = path.Join(strings.TrimPrefix(cwd, volume), word)
+	}
+	target := volume + path.Join("/", word)
+	rootVolume := winVolume.FindString(root)
+	root = rootVolume + path.Join("/", strings.TrimPrefix(root, rootVolume))
+	return target == root || strings.HasPrefix(target, strings.TrimSuffix(root, "/")+"/")
 }
 
 func commandPath(cwd, word string) string {
