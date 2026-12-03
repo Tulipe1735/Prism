@@ -18,7 +18,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("PRISM_RUNNER_TEST_CLI") == "1" {
+	if os.Getenv("PRISM_RUNNER_TEST_CLI") == "1" || len(os.Args) > 1 && os.Args[1] == sandboxHelper {
 		main()
 		return
 	}
@@ -125,7 +125,7 @@ func TestDeviceBindingCLI(t *testing.T) {
 	peer := server.next(t)
 	hello := peer.receive(t, "hello", "")
 	if peer.authorization != "Bearer token-1" || hello["version"] != version ||
-		!reflect.DeepEqual(hello["scope"], wireMessage{"root": root, "level": "read-only"}) {
+		!reflect.DeepEqual(hello["scope"], wireMessage{"root": root, "level": "read-only", "sandbox": nil}) {
 		t.Errorf("unexpected hello: %v", hello)
 	}
 	for _, want := range []wireMessage{
@@ -214,7 +214,8 @@ func TestSavedTokenCLI(t *testing.T) {
 			if server != nil {
 				peer := server.next(t)
 				got := peer.receive(t, "hello", "")
-				if !reflect.DeepEqual(got["scope"], wireMessage{"root": root, "level": "root-write"}) {
+				scope := got["scope"].(map[string]any)
+				if scope["root"] != root || scope["level"] != "root-write" || scope["sandbox"] == nil {
 					t.Errorf("unexpected hello: %v", got)
 				}
 				peer.closeWith(t, tc.code)
@@ -250,5 +251,42 @@ func TestPlatformDescription(t *testing.T) {
 	}
 	if _, _, err := platformDescription("freebsd", ""); err == nil {
 		t.Error("unsupported platform accepted")
+	}
+}
+
+func TestLoadConfigWritableDirs(t *testing.T) {
+	root := testRoot(t)
+	path := filepath.Join(root, "config.json")
+	file := filepath.Join(root, "file")
+	writeText(t, file, "")
+	env, shell, err := detectPlatform()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{path: root},
+		{path: ".", want: "must be an absolute directory"},
+		{path: filepath.Join(root, "missing"), want: "invalid writableDirs entry"},
+		{path: file, want: "not a directory"},
+	} {
+		cfg := config{
+			description:  description{Name: "test", Environment: env, Shell: shell},
+			scope:        scope{Root: root, Level: "root-write"},
+			WritableDirs: []string{tc.path},
+		}
+		if err := saveConfig(path, cfg); err != nil {
+			t.Fatal(err)
+		}
+		got, err := loadConfig(path)
+		if tc.want == "" {
+			if err != nil || !reflect.DeepEqual(got.WritableDirs, cfg.WritableDirs) {
+				t.Errorf("loadConfig(%q) = %v, %v", tc.path, got.WritableDirs, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("loadConfig(%q) error = %v, want %q", tc.path, err, tc.want)
+		}
 	}
 }

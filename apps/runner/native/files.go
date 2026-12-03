@@ -107,7 +107,7 @@ func dispatch(ctx context.Context, cfg config, mode string, frame serverFrame, a
 		}
 		return runCommand(ctx, cfg.Shell, target, args, func(stream, chunk string) {
 			send(map[string]any{"type": "output", "id": frame.ID, "stream": stream, "chunk": chunk})
-		})
+		}, cfg.sandbox)
 	}
 
 	var fsys fileAccess = unrestrictedFiles{}

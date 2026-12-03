@@ -57,7 +57,7 @@ func (w *outputWriter) push(chunk string) {
 	w.send(chunk)
 }
 
-func runCommand(parent context.Context, shell, cwd string, args *toolArgs, send func(string, string)) result {
+func runCommand(parent context.Context, shell, cwd string, args *toolArgs, send func(string, string), sandbox commandSandbox) result {
 	info, err := os.Stat(cwd)
 	if err != nil || !info.IsDir() {
 		return failure(fmt.Errorf("cwd is not a directory: %s", cwd))
@@ -78,6 +78,9 @@ func runCommand(parent context.Context, shell, cwd string, args *toolArgs, send 
 		}
 		prelude := "$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding"
 		cmd = exec.CommandContext(ctx, pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", prelude+"\n"+args.Command)
+	}
+	if sandbox.active() && cmd.Err == nil {
+		cmd = sandboxCommand(ctx, sandbox, cmd.Path, cmd.Args[1:])
 	}
 	cmd.Dir = cwd
 	configureProcess(cmd)

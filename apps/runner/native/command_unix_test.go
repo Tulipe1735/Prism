@@ -20,7 +20,7 @@ func TestBashCommandResults(t *testing.T) {
 	cwd := testRoot(t)
 	run := func(command, dir string, send func(string, string)) result {
 		t.Helper()
-		return runCommand(context.Background(), "bash", dir, &toolArgs{Command: command, TimeoutMS: ptr(5000)}, send)
+		return runCommand(context.Background(), "bash", dir, &toolArgs{Command: command, TimeoutMS: ptr(5000)}, send, commandSandbox{})
 	}
 	discard := func(string, string) {}
 	if got := run("pwd", cwd, discard); got["text"] != cwd+"\n" || got["outcome"] != "ok" {
@@ -89,6 +89,11 @@ func assertProcessStopped(t *testing.T, pid int) {
 }
 
 func TestBashCommandProcessTree(t *testing.T) {
+	testBashCommandProcessTree(t, testRoot(t), commandSandbox{})
+}
+
+func testBashCommandProcessTree(t *testing.T, cwd string, sandbox commandSandbox) {
+	t.Helper()
 	for _, outcome := range []string{"cancelled", "timeout", "ok"} {
 		t.Run(outcome, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -100,13 +105,12 @@ func TestBashCommandProcessTree(t *testing.T) {
 			} else if outcome == "ok" {
 				command = "sleep 30 & echo $!"
 			}
-			cwd := testRoot(t)
 			output := make(chan string, 1)
 			done := make(chan result, 1)
 			go func() {
 				done <- runCommand(ctx, "bash", cwd, &toolArgs{Command: command, TimeoutMS: &timeout}, func(_, chunk string) {
 					output <- chunk
-				})
+				}, sandbox)
 			}()
 			var chunk string
 			select {
@@ -173,7 +177,7 @@ printf '%s\n' "$0" "$@"
 		if err := os.WriteFile(name, []byte(script), 0700); err != nil {
 			t.Fatal(err)
 		}
-		got := runCommand(context.Background(), "powershell", root, &toolArgs{Command: "Get-ChildItem"}, func(string, string) {})
+		got := runCommand(context.Background(), "powershell", root, &toolArgs{Command: "Get-ChildItem"}, func(string, string) {}, commandSandbox{})
 		flags := name + "\n-NoLogo\n-NoProfile\n-NonInteractive\n-Command\n"
 		text := fmt.Sprint(got["text"])
 		if got["outcome"] != "ok" || !strings.HasPrefix(text, flags) ||

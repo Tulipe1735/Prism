@@ -154,7 +154,10 @@ func connect(parent context.Context, cfg config, heartbeat time.Duration, local 
 			cancel()
 		}
 	}
-	send(map[string]any{"type": "hello", "version": version, "scope": cfg.scope})
+	send(map[string]any{
+		"type": "hello", "version": version,
+		"scope": reportedScope{scope: cfg.scope, Sandbox: cfg.sandbox.report, WritableDirs: cfg.sandbox.dirs},
+	})
 	local.start(parent, cfg)
 	workers.Add(1)
 	go func() {

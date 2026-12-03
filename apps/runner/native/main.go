@@ -37,13 +37,22 @@ type scope struct {
 type config struct {
 	description
 	scope
-	Server        string `json:"server"`
-	RunnerID      string `json:"runnerId,omitempty"`
-	Token         string `json:"token,omitempty"`
+	Server        string   `json:"server"`
+	RunnerID      string   `json:"runnerId,omitempty"`
+	Token         string   `json:"token,omitempty"`
+	WritableDirs  []string `json:"writableDirs,omitempty"`
 	mcpConfigPath string
+	sandbox       commandSandbox
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == sandboxHelper {
+		if err := runSandboxHelper(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(125)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil && ctx.Err() == nil {
@@ -129,6 +138,14 @@ func run(ctx context.Context, args []string) error {
 	}
 	cfg.mcpConfigPath = filepath.Join(home, ".prism-runner", "mcp.json")
 	fmt.Printf("%s (%s, %s): %s in %s\n", cfg.Name, cfg.Environment, cfg.Shell, cfg.Level, cfg.Root)
+	cfg.sandbox = prepareSandbox(ctx, cfg, home, probeSandbox)
+	if report := cfg.sandbox.report; report != nil {
+		if report.Status == "active" {
+			fmt.Printf("Command write sandbox active (%s). Writable directories: %q\n", report.Kind, cfg.sandbox.dirs)
+		} else {
+			fmt.Printf("Command write sandbox unavailable: %s. Commands run without OS write confinement.\n", report.Reason)
+		}
+	}
 	switch serve(ctx, cfg, runnerHeartbeat) {
 	case 4401:
 		cfg.Token = ""
@@ -187,6 +204,16 @@ func loadConfig(filename string) (config, error) {
 	environment, shell, err := detectPlatform()
 	if err != nil || cfg.Shell != shell || cfg.Environment != environment {
 		return config{}, errors.New("Runner config belongs to a different environment; run with --reset")
+	}
+	for i, path := range cfg.WritableDirs {
+		if !filepath.IsAbs(path) {
+			return config{}, fmt.Errorf("writableDirs entry %q must be an absolute directory", path)
+		}
+		real, err := directory(path)
+		if err != nil {
+			return config{}, fmt.Errorf("invalid writableDirs entry %q: %w", path, err)
+		}
+		cfg.WritableDirs[i] = real
 	}
 	return cfg, nil
 }
@@ -281,7 +308,7 @@ func promptScope(s *scope, home string, input *bufio.Reader) error {
 		}
 		fmt.Println(err)
 	}
-	fmt.Println("Level (commands run without an OS sandbox): read-only, root-write, full-access")
+	fmt.Println("Level (root-write uses OS command write confinement where supported): read-only, root-write, full-access")
 	for {
 		level, err := ask("Level", s.Level)
 		if err != nil {
