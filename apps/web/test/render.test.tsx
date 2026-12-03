@@ -1,14 +1,17 @@
 import type { ReactElement } from "react";
+import type { ApiClient } from "../lib/api.ts";
 import {
   type ModelToolCall,
   PendingApproval,
   type RunnerId,
+  RunnerView,
   ToolCallId,
   type ToolResult,
 } from "@prism/protocol";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApprovalCard } from "../components/approval-card.tsx";
+import { RunnersPanel } from "../components/runners-panel.tsx";
 import { ToolCallView } from "../components/tool-call.tsx";
 
 /** The text a reader sees: markup and React's text separators removed. */
@@ -94,6 +97,25 @@ describe("ApprovalCard", () => {
 
     expect(text).toContain("写入 notes/todo.md");
     expect(text).not.toContain("根目录");
+  });
+
+  it("shows the local MCP server, tool and arguments", () => {
+    const text = card(
+      approval({
+        toolCallId: "call-1",
+        runnerId: "r1",
+        runnerName: "WSL 开发机",
+        call: {
+          tool: "mcp_call",
+          args: { server: "notes", name: "append", arguments: { page: "jyy" } },
+        },
+        reason: "MCP 调用需要审批",
+      }),
+    );
+
+    expect(text).toContain("notes · append");
+    expect(text).toContain('"page": "jyy"');
+    expect(text).toContain("WSL 开发机");
   });
 });
 
@@ -186,6 +208,42 @@ describe("ToolCallView", () => {
     expect(text).toContain("# Prism");
   });
 
+  it("shows a local MCP call by its server, tool and Runner", () => {
+    const local: ModelToolCall = {
+      id: ToolCallId.parse("call-4"),
+      name: "mcp_call",
+      arguments: JSON.stringify({
+        runner: "r1",
+        connection: "notes",
+        name: "search",
+        arguments: { query: "jyy" },
+      }),
+    };
+
+    const text = view(local, done({ outcome: "ok", text: "3 pages" }));
+
+    expect(text).toContain("notes · search");
+    expect(text).toContain('"query": "jyy"');
+    expect(text).toContain("WSL 开发机");
+    expect(text).toContain("3 pages");
+  });
+
+  it("shows a remote MCP call by its raw name and arguments", () => {
+    const remote: ModelToolCall = {
+      id: ToolCallId.parse("call-5"),
+      name: "mcp_call",
+      arguments: JSON.stringify({
+        connection: "6f1c2a3e-1b2c-4d5e-8f90-0a1b2c3d4e5f",
+        name: "notion-search",
+      }),
+    };
+
+    const text = view(remote, { phase: "running", output: [] });
+
+    expect(text).toContain("mcp_call");
+    expect(text).toContain("notion-search");
+  });
+
   it("still renders a call whose arguments are not valid JSON", () => {
     const broken: ModelToolCall = {
       id: ToolCallId.parse("call-3"),
@@ -194,5 +252,51 @@ describe("ToolCallView", () => {
     };
 
     expect(view(broken, { phase: "running", output: [] })).toContain("run_command");
+  });
+});
+
+describe("RunnersPanel", () => {
+  const runner = (mcp: RunnerView["mcp"]): RunnerView =>
+    RunnerView.parse({
+      id: "r1",
+      name: "WSL 开发机",
+      environment: "wsl",
+      shell: "bash",
+      online: true,
+      scope: { root: "/home/me/work", level: "root-write" },
+      approvalMode: "ask",
+      mcp,
+    });
+  const panel = (view: RunnerView) =>
+    visibleText(
+      <RunnersPanel
+        api={{} as ApiClient}
+        runners={[view]}
+        error={null}
+        serverUrl="https://prism.example"
+        onUpdated={() => {}}
+        onRevoked={() => {}}
+      />,
+    );
+
+  it("lists local MCP servers with tool counts and shows failures", () => {
+    const text = panel(
+      runner({
+        servers: [
+          { name: "notes", status: "ready", toolCount: 3 },
+          { name: "py-tools", status: "failed", toolCount: 0, error: "exit status 1" },
+        ],
+      }),
+    );
+
+    expect(text).toContain("notes 3 个工具");
+    expect(text).toContain("py-tools 连接失败");
+    expect(text).toContain("exit status 1");
+  });
+
+  it("shows an invalid mcp.json", () => {
+    expect(panel(runner({ servers: [], error: "unexpected end of JSON" }))).toContain(
+      "mcp.json：unexpected end of JSON",
+    );
   });
 });

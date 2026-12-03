@@ -1,6 +1,11 @@
-import type { ApprovalMode, RunnerId, RunnerView } from "@prism/protocol";
+import type {
+  ApprovalMode,
+  RunnerId,
+  RunnerMcpView,
+  RunnerView,
+} from "@prism/protocol";
 import type { ApiClient } from "../lib/api.ts";
-import { Check, Copy, Folder } from "lucide-react";
+import { Check, Copy, Folder, Plug } from "lucide-react";
 import { useState } from "react";
 import { errorMessage } from "../lib/api.ts";
 import {
@@ -106,6 +111,7 @@ function RunnerCard({
       ) : (
         <p className="mt-1 text-xs text-muted">尚未连接</p>
       )}
+      {runner.online && runner.mcp && <McpServers mcp={runner.mcp} />}
       <div
         role="group"
         aria-label="审批模式"
@@ -165,6 +171,43 @@ function RunnerCard({
       )}
       {error && <p className="mt-2 text-xs break-all text-danger">{error}</p>}
     </li>
+  );
+}
+
+/** Local MCP servers from `~/.prism-runner/mcp.json`; failures stay visible. */
+function McpServers({ mcp }: { mcp: RunnerMcpView }) {
+  if (!mcp.error && mcp.servers.length === 0) return null;
+  return (
+    <section aria-label="本地 MCP" className="mt-3 border-t border-border pt-2">
+      <h3 className="flex items-center gap-1 text-xs font-medium text-muted">
+        <Plug className="size-3.5" aria-hidden />
+        MCP
+      </h3>
+      {mcp.error && (
+        <p className="mt-1 text-xs break-all text-danger">{`mcp.json：${mcp.error}`}</p>
+      )}
+      <ul className="mt-1 flex flex-col gap-1">
+        {mcp.servers.map((server) => (
+          <li key={server.name} className="text-xs">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className={`size-1.5 shrink-0 rounded-full ${server.status === "ready" ? "bg-success" : "bg-danger"}`}
+              />
+              <span className="min-w-0 flex-1 truncate font-mono">{server.name}</span>
+              <span
+                className={`shrink-0 ${server.status === "ready" ? "text-muted" : "text-danger"}`}
+              >
+                {server.status === "ready" ? `${server.toolCount} 个工具` : "连接失败"}
+              </span>
+            </div>
+            {server.error && (
+              <p className="mt-0.5 pl-3.5 break-all text-danger">{server.error}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

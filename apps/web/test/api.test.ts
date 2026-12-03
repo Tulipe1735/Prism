@@ -12,6 +12,7 @@ const runner = {
   online: true,
   scope: { root: "/home/me/work", level: "root-write" },
   approvalMode: "ask",
+  mcp: null,
 };
 
 function jsonResponse(body: unknown, status = 200): Response {

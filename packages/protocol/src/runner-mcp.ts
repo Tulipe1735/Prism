@@ -59,6 +59,7 @@ export const RunnerMcpView = z.object({
     .max(16),
   error: reportError,
 });
+export type RunnerMcpView = z.infer<typeof RunnerMcpView>;
 
 /** Text is preserved within the output limit. Non-text content carries a summary. */
 export const RunnerMcpResult = z.object({
