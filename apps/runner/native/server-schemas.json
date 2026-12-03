@@ -129,6 +129,43 @@
                 },
                 "required": ["tool", "args"],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "tool": { "type": "string", "const": "mcp_call" },
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "server": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "maxUTF16Length": 128
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256,
+                        "maxUTF16Length": 256
+                      },
+                      "arguments": {
+                        "type": "object",
+                        "propertyNames": { "type": "string" },
+                        "additionalProperties": {}
+                      },
+                      "timeoutMs": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 3600000
+                      }
+                    },
+                    "required": ["server", "name", "arguments"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["tool", "args"],
+                "additionalProperties": false
               }
             ]
           },

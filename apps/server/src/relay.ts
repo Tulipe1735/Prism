@@ -10,6 +10,7 @@ import {
   RunnerCloseCode,
   RunnerFrame,
   type RunnerId,
+  type RunnerMcpReport,
   type ServerFrame,
   type ToolCall,
   ToolCallId,
@@ -39,6 +40,7 @@ interface Connection {
   socket: WebSocket;
   /** Set by `hello`; until then the Runner is not online and takes no calls. */
   scope: PermissionScope | null;
+  mcp: RunnerMcpReport | null;
   /** Keyed by a wire id the relay mints, never by a model's tool call id. */
   calls: Map<ToolCallId, LiveCall>;
   alive: boolean;
@@ -105,6 +107,10 @@ export class Relay {
     return this.#connections.get(runnerId)?.scope != null;
   }
 
+  mcpReport(runnerId: RunnerId): RunnerMcpReport | null {
+    return this.#connections.get(runnerId)?.mcp ?? null;
+  }
+
   /**
    * Runs one call on exactly this Runner. Resolves with the Runner's result, or
    * `unavailable` when it is offline or drops. Aborting sends `cancel` (or a
@@ -117,6 +123,7 @@ export class Relay {
     signal: AbortSignal,
     knownInstructions: Record<string, string>,
   ): Promise<ToolResult> {
+    if (signal.aborted) return { outcome: "cancelled", text: "" };
     const connection = this.#connections.get(runnerId);
     if (connection?.scope == null)
       return { outcome: "unavailable", message: "The Runner is offline." };
@@ -188,6 +195,7 @@ export class Relay {
     const connection: Connection = {
       socket,
       scope: null,
+      mcp: null,
       calls: new Map(),
       alive: true,
     };
@@ -236,6 +244,11 @@ export class Relay {
     }
     if (connection.scope === null) {
       this.#protocolError(runnerId, connection, "hello must come first.");
+      return;
+    }
+    if (frame.type === "mcp_servers") {
+      const { servers, error } = frame;
+      connection.mcp = { servers, error };
       return;
     }
     // A frame for a call that already ended (cancelled, say) is ignored.

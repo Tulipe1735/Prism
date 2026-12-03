@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { McpArguments, McpToolName, RunnerMcpTimeout } from "./runner-mcp.ts";
+import { RunnerId } from "./runner.ts";
 
 export const McpConnectionId = z.string().uuid();
 export const McpConnection = z.object({
@@ -23,8 +25,23 @@ export const FinishMcpOAuth = z.object({
 });
 export const StartMcpOAuth = z.object({ authorizationUrl: z.string().url() });
 export const McpToolNames = z.array(z.string());
-export const McpListToolsArgs = z.object({ connection: McpConnectionId });
+/** Flat model parameters. Dispatch validates the connection against its target. */
+export const McpListToolsArgs = z.object({
+  connection: z
+    .string()
+    .min(1)
+    .max(128)
+    .describe(
+      "Local MCP server name if runner is set, otherwise the remote MCP connection UUID.",
+    ),
+  runner: RunnerId.optional().describe(
+    "Set this to the Runner id to use a local MCP server.",
+  ),
+});
 export const McpCallArgs = McpListToolsArgs.extend({
-  name: z.string().min(1).max(256),
-  arguments: z.record(z.string(), z.unknown()).optional(),
+  name: McpToolName,
+  arguments: McpArguments.optional(),
+  timeoutMs: RunnerMcpTimeout.optional().describe(
+    "Local MCP calls only. Execution timeout in milliseconds, default 120000.",
+  ),
 });

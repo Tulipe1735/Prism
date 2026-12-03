@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RunnerMcpView } from "./runner-mcp.ts";
 import {
   ApprovalMode,
   OutputStream,
@@ -46,6 +47,8 @@ export const RunnerView = RunnerDescription.extend({
   /** The scope the Runner reported on its latest connection; null before the first. */
   scope: PermissionScope.nullable(),
   approvalMode: ApprovalMode,
+  /** Latest report on this connection. Null while offline or before discovery. */
+  mcp: RunnerMcpView.nullable(),
 });
 export type RunnerView = z.infer<typeof RunnerView>;
 

@@ -10,12 +10,14 @@ import {
   type EntryBody,
   LoadSkillArgs,
   McpCallArgs,
+  McpConnectionId,
   McpListToolsArgs,
   type ModelToolCall,
   type PendingApproval,
   ReadFileArgs,
   RunCommandArgs,
   RunnerId,
+  type RunnerMcpReport,
   type RunnerView,
   type SessionEntry,
   type SessionEvent,
@@ -37,7 +39,10 @@ const RUNNER_ARG = RunnerId.describe(
   "Id of the Runner that runs this call, from the list of online Runners.",
 );
 
-const TOOLS: Record<ToolName, { description: string; args: z.ZodObject }> = {
+const TOOLS: Record<
+  Exclude<ToolName, "mcp_call">,
+  { description: string; args: z.ZodObject }
+> = {
   run_command: {
     description:
       "Run a shell command on one Runner, in its shell. `cwd` defaults to the Runner's root directory. Output streams to the user; the result keeps the last 50,000 characters. Times out after 120 seconds unless `timeoutMs` is set.",
@@ -90,13 +95,14 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
 const MCP_TOOLS = [
   {
     name: "mcp_list_tools",
-    description: "Discover tools on a remote MCP connection in this account.",
+    description:
+      "Discover tools on a Runner-local MCP server or a remote MCP connection in this account.",
     schema: McpListToolsArgs,
   },
   {
     name: "mcp_call",
     description:
-      "Call a tool on an account MCP connection. Discover the tool schema first. Make external changes only as requested by the user.",
+      "Call a tool on a Runner-local MCP server or a remote MCP connection. Discover the tool schema first. Make external changes only as requested by the user.",
     schema: McpCallArgs,
   },
 ].map(({ name, description, schema }) => {
@@ -135,7 +141,10 @@ function parseToolCall(call: ModelToolCall): ParsedCall {
   return { ok: true, runnerId: runner.data.runner, call: parsed.data };
 }
 
-function systemPrompt(runners: RunnerView[]): string {
+function systemPrompt(
+  runners: RunnerView[],
+  mcpReport: (runnerId: RunnerId) => RunnerMcpReport | null,
+): string {
   const online = runners.filter((runner) => runner.online);
   return [
     "You are Prism, a coding agent. You work on the user's own machines through Runners: local processes, each bound to one environment, one shell and one root directory.",
@@ -147,10 +156,17 @@ function systemPrompt(runners: RunnerView[]): string {
       ? "No Runner is online. If the request needs a local machine, ask the user to connect a Runner from the workbench."
       : [
           "Online Runners:",
-          ...online.map(
-            (runner) =>
-              `- id: ${runner.id}; name: ${runner.name}; environment: ${runner.environment}; shell: ${runner.shell}; root: ${runner.scope?.root ?? "unknown"}; level: ${runner.scope?.level ?? "unknown"}; approval mode: ${runner.approvalMode}`,
-          ),
+          ...online.map((runner) => {
+            const report = mcpReport(runner.id);
+            const mcp = report && {
+              servers: report.servers.map(({ tools, ...server }) => ({
+                ...server,
+                tools: tools.map(({ name }) => name),
+              })),
+              error: report.error,
+            };
+            return `- id: ${runner.id}; name: ${runner.name}; environment: ${runner.environment}; shell: ${runner.shell}; root: ${runner.scope?.root ?? "unknown"}; level: ${runner.scope?.level ?? "unknown"}; approval mode: ${runner.approvalMode}; local MCP: ${JSON.stringify(mcp)}`;
+          }),
         ].join("\n"),
   ].join("\n\n");
 }
@@ -380,7 +396,7 @@ export class Agent {
       .filter((skill) => skill.enabled)
       .map(({ name, description }) => ({ name, description }));
     const system =
-      systemPrompt(runners) +
+      systemPrompt(runners, (id) => this.#relay.mcpReport(id)) +
       (enabled.length
         ? `\n\nEnabled skills (load when relevant):\n${JSON.stringify(enabled)}`
         : "") +
@@ -407,7 +423,10 @@ export class Agent {
             body.kind === "compaction" ? [] : [toChatMessage(body)],
           ),
         ],
-        tools: mcp.length ? [...TOOL_DEFINITIONS, ...MCP_TOOLS] : TOOL_DEFINITIONS,
+        tools:
+          mcp.length || runners.some((runner) => runner.mcp?.servers.length)
+            ? [...TOOL_DEFINITIONS, ...MCP_TOOLS]
+            : TOOL_DEFINITIONS,
         signal,
       })) {
         if (event.type === "text") {
@@ -441,10 +460,7 @@ export class Agent {
     history: SessionEntry[],
   ): Promise<DispatchResult> {
     if (toolCall.name === "mcp_list_tools" || toolCall.name === "mcp_call")
-      return {
-        runnerId: null,
-        result: await this.#callMcp(userId, toolCall, task.controller.signal),
-      };
+      return this.#dispatchMcp(userId, sessionId, task, toolCall);
     if (toolCall.name === "web_fetch")
       return {
         runnerId: null,
@@ -529,25 +545,43 @@ export class Agent {
           : [],
       ),
     );
+    return this.#dispatchRunner(
+      sessionId,
+      task,
+      toolCall.id,
+      runner,
+      parsed.call,
+      knownInstructions,
+    );
+  }
+
+  async #dispatchRunner(
+    sessionId: SessionId,
+    task: Task,
+    toolCallId: ToolCallId,
+    runner: RunnerView,
+    call: ToolCall,
+    knownInstructions: Record<string, string>,
+  ): Promise<DispatchResult> {
     const result = await this.#relay.call(
       runner.id,
-      parsed.call,
+      call,
       {
         approvalRequired: (reason, answer) => {
           const approval: PendingApproval = {
-            toolCallId: toolCall.id,
+            toolCallId,
             runnerId: runner.id,
             runnerName: runner.name,
-            call: parsed.call,
+            call,
             reason,
           };
-          task.approvals.set(toolCall.id, { approval, answer });
+          task.approvals.set(toolCallId, { approval, answer });
           this.#emit(sessionId, { type: "approval_requested", approval });
         },
         output: (stream, chunk) =>
           this.#emit(sessionId, {
             type: "tool_output",
-            toolCallId: toolCall.id,
+            toolCallId,
             stream,
             chunk,
           }),
@@ -556,10 +590,10 @@ export class Agent {
       knownInstructions,
     );
     // A call that ended while still waiting (cancel, disconnect) was not granted.
-    if (task.approvals.delete(toolCall.id))
+    if (task.approvals.delete(toolCallId))
       this.#emit(sessionId, {
         type: "approval_resolved",
-        toolCallId: toolCall.id,
+        toolCallId,
         granted: false,
       });
     return { runnerId: runner.id, result };
@@ -571,27 +605,84 @@ export class Agent {
     return entry;
   }
 
-  async #callMcp(
+  async #dispatchMcp(
     userId: UserId,
+    sessionId: SessionId,
+    task: Task,
     call: ModelToolCall,
-    signal: AbortSignal,
-  ): Promise<ToolResult> {
+  ): Promise<DispatchResult> {
+    const { signal } = task.controller;
+    let runnerId: RunnerId | null = null;
+    const fail = (message: string): DispatchResult => ({
+      runnerId,
+      result: { outcome: "error", message },
+    });
     try {
       const raw: unknown = JSON.parse(call.arguments);
-      let response: unknown;
-      if (call.name === "mcp_list_tools") {
-        response = await this.#mcp.tools(
-          userId,
-          McpListToolsArgs.parse(raw).connection,
-          signal,
+      const tool = call.name === "mcp_call" ? McpCallArgs.parse(raw) : null;
+      const args = tool ?? McpListToolsArgs.parse(raw);
+      runnerId = args.runner ?? null;
+      const target =
+        args.runner === undefined
+          ? { kind: "remote" as const, id: McpConnectionId.parse(args.connection) }
+          : { kind: "local" as const, runnerId: args.runner, server: args.connection };
+      if (target.kind === "local") {
+        const runner = await this.#runners.find(userId, target.runnerId);
+        if (!runner?.online)
+          return {
+            runnerId,
+            result: {
+              outcome: "unavailable",
+              message: runner
+                ? `Runner "${runner.name}" is offline.`
+                : "The chosen Runner is unavailable to this account.",
+            },
+          };
+        const report = this.#relay.mcpReport(runner.id);
+        if (!report) return fail("This Runner has not reported its MCP servers yet.");
+        if (report.error) return fail(report.error);
+        const server = report.servers.find(({ name }) => name === target.server);
+        if (!server)
+          return fail(
+            `Unknown MCP server "${target.server}" on Runner "${runner.name}".`,
+          );
+        if (server.status === "failed")
+          return fail(
+            `MCP server "${server.name}" failed: ${server.error ?? "No details reported."}`,
+          );
+        if (tool === null)
+          return {
+            runnerId,
+            result: { outcome: "ok", text: JSON.stringify(server.tools) },
+          };
+        return await this.#dispatchRunner(
+          sessionId,
+          task,
+          call.id,
+          runner,
+          {
+            tool: "mcp_call",
+            args: {
+              server: target.server,
+              name: tool.name,
+              arguments: tool.arguments ?? {},
+              timeoutMs: tool.timeoutMs,
+            },
+          },
+          {},
         );
+      }
+      let response: unknown;
+      if (tool === null) {
+        response = await this.#mcp.tools(userId, target.id, signal);
       } else {
-        const args = McpCallArgs.parse(raw);
+        if (tool.timeoutMs !== undefined)
+          return fail("timeoutMs is only supported for Runner MCP calls.");
         response = await this.#mcp.call(
           userId,
-          args.connection,
-          args.name,
-          args.arguments ?? {},
+          target.id,
+          tool.name,
+          tool.arguments ?? {},
           signal,
         );
       }
@@ -601,16 +692,21 @@ export class Agent {
         "isError" in response &&
         response.isError === true;
       const text = JSON.stringify(response).slice(0, 50_000);
-      return failed ? { outcome: "error", message: text } : { outcome: "ok", text };
-    } catch (error) {
-      if (signal.aborted) return { outcome: "cancelled", text: "" };
       return {
-        outcome: "error",
-        message:
-          error instanceof HttpError
-            ? error.message
-            : "MCP request failed. Check the connection and authorization in Settings.",
+        runnerId,
+        result: failed ? { outcome: "error", message: text } : { outcome: "ok", text },
       };
+    } catch (error) {
+      if (signal.aborted)
+        return { runnerId, result: { outcome: "cancelled", text: "" } };
+      if (error instanceof z.ZodError || error instanceof SyntaxError)
+        return fail("Invalid MCP tool arguments.");
+      if (error instanceof HttpError) return fail(error.message);
+      return fail(
+        runnerId === null
+          ? "MCP request failed. Check the connection and authorization in Settings."
+          : "The Runner MCP request failed.",
+      );
     }
   }
 

@@ -93,6 +93,7 @@ export class Runners {
   }
 
   #view(row: RunnerRow): RunnerView {
+    const mcp = this.#relay.mcpReport(row.id);
     return {
       id: row.id,
       name: row.name,
@@ -101,6 +102,13 @@ export class Runners {
       online: this.#relay.isOnline(row.id),
       scope: row.scope,
       approvalMode: row.approval_mode,
+      mcp: mcp && {
+        error: mcp.error,
+        servers: mcp.servers.map(({ tools, ...server }) => ({
+          ...server,
+          toolCount: tools.length,
+        })),
+      },
     };
   }
 }
