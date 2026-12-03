@@ -150,6 +150,7 @@ func TestDisconnectStopsCommandProcessTree(t *testing.T) {
 	serveTestRunner(t, server, config{scope: scope{Root: testRoot(t), Level: "root-write"}, description: description{Shell: "bash"}}, runnerHeartbeat)
 	peer := server.next(t)
 	peer.receive(t, "hello", "")
+	peer.receive(t, "mcp_servers", "")
 	peer.send(t, wireMessage{"type": "set_approval_mode", "mode": "auto"})
 	peer.send(t, commandMessage("tree", "sleep 30 & echo $!; wait"))
 	pid := pidFromChunk(t, peer.receive(t, "output", "tree")["chunk"].(string))

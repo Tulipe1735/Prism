@@ -144,6 +144,7 @@ func TestRunnerConnection(t *testing.T) {
 	serveTestRunner(t, server, config{scope: scope{Root: root, Level: "root-write"}, description: description{Shell: "bash"}}, runnerHeartbeat)
 	peer := server.next(t)
 	hello := peer.receive(t, "hello", "")
+	peer.receive(t, "mcp_servers", "")
 	s := hello["scope"].(map[string]any)
 	if peer.authorization != "Bearer runner-token" || hello["version"] != version || s["root"] != root || s["level"] != "root-write" {
 		t.Fatalf("unexpected Runner hello: %v", hello)
@@ -230,6 +231,7 @@ func TestPermissionDecisions(t *testing.T) {
 			serveTestRunner(t, server, cfg, runnerHeartbeat)
 			peer := server.next(t)
 			peer.receive(t, "hello", "")
+			peer.receive(t, "mcp_servers", "")
 			for m, mode := range []string{"ask", "auto"} {
 				peer.send(t, wireMessage{"type": "set_approval_mode", "mode": mode})
 				for d, dir := range []string{root, outside} {
@@ -281,6 +283,7 @@ func TestInvalidFramesReconnect(t *testing.T) {
 	serveTestRunner(t, server, config{scope: scope{Root: root, Level: "root-write"}}, runnerHeartbeat)
 	peer := server.next(t)
 	peer.receive(t, "hello", "")
+	peer.receive(t, "mcp_servers", "")
 	for _, bad := range []struct {
 		kind    int
 		payload string
@@ -298,6 +301,7 @@ func TestInvalidFramesReconnect(t *testing.T) {
 		}
 		peer = server.next(t)
 		peer.receive(t, "hello", "")
+		peer.receive(t, "mcp_servers", "")
 		assertMissing(t, filepath.Join(root, "ran"))
 	}
 }
@@ -307,6 +311,7 @@ func TestSilentServerReconnect(t *testing.T) {
 	serveTestRunner(t, server, config{scope: scope{Root: testRoot(t), Level: "root-write"}}, 100*time.Millisecond)
 	peer := server.next(t)
 	peer.receive(t, "hello", "")
+	peer.receive(t, "mcp_servers", "")
 	peer.ws.SetPingHandler(func(string) error { return nil })
 	peer.ws.SetReadDeadline(time.Now().Add(3 * time.Second))
 	if _, _, err := peer.ws.ReadMessage(); err == nil {

@@ -100,14 +100,8 @@ func dispatch(ctx context.Context, cfg config, mode string, frame serverFrame, a
 				reason = "Every command needs approval in ask mode."
 			}
 			if reason != "" {
-				send(map[string]any{"type": "approval_required", "id": frame.ID, "reason": reason})
-				select {
-				case <-ctx.Done():
-					return result{"outcome": "cancelled", "text": ""}
-				case allowed := <-approval:
-					if !allowed {
-						return result{"outcome": "refused"}
-					}
+				if stopped := requestApproval(ctx, frame.ID, reason, approval, send); stopped != nil {
+					return stopped
 				}
 			}
 		}
@@ -131,6 +125,19 @@ func dispatch(ctx context.Context, cfg config, mode string, frame serverFrame, a
 		}
 	}
 	return fileTool(fsys, name, target, call, args)
+}
+
+func requestApproval(ctx context.Context, id, reason string, approval <-chan bool, send sendFrame) result {
+	send(map[string]any{"type": "approval_required", "id": id, "reason": reason})
+	select {
+	case <-ctx.Done():
+		return result{"outcome": "cancelled", "text": ""}
+	case allowed := <-approval:
+		if !allowed {
+			return result{"outcome": "refused"}
+		}
+		return nil
+	}
 }
 
 type fileAccess interface {

@@ -37,9 +37,10 @@ type scope struct {
 type config struct {
 	description
 	scope
-	Server   string `json:"server"`
-	RunnerID string `json:"runnerId,omitempty"`
-	Token    string `json:"token,omitempty"`
+	Server        string `json:"server"`
+	RunnerID      string `json:"runnerId,omitempty"`
+	Token         string `json:"token,omitempty"`
+	mcpConfigPath string
 }
 
 func main() {
@@ -126,6 +127,7 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("Runner root is unavailable; run with --reset: %w", err)
 	}
+	cfg.mcpConfigPath = filepath.Join(home, ".prism-runner", "mcp.json")
 	fmt.Printf("%s (%s, %s): %s in %s\n", cfg.Name, cfg.Environment, cfg.Shell, cfg.Level, cfg.Root)
 	switch serve(ctx, cfg, runnerHeartbeat) {
 	case 4401:

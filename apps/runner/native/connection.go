@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -29,6 +30,9 @@ type toolArgs struct {
 	Content   *string
 	OldText   string
 	NewText   *string
+	Server    string
+	Name      string
+	Arguments json.RawMessage
 }
 
 type cacheRequest struct {
@@ -67,9 +71,12 @@ type liveCall struct {
 const runnerHeartbeat = 30 * time.Second
 
 func serve(ctx context.Context, cfg config, heartbeat time.Duration) int {
+	ctx, stop := context.WithCancel(ctx)
+	local := &localMcp{servers: make(map[string]mcpServer), updates: make(chan struct{}, 1)}
+	defer func() { stop(); local.workers.Wait() }()
 	delay := time.Second
 	for ctx.Err() == nil {
-		code, connected, err := connect(ctx, cfg, heartbeat)
+		code, connected, err := connect(ctx, cfg, heartbeat, local)
 		if code == 4401 || code == 4409 {
 			return code
 		}
@@ -90,7 +97,7 @@ func serve(ctx context.Context, cfg config, heartbeat time.Duration) int {
 	return 0
 }
 
-func connect(parent context.Context, cfg config, heartbeat time.Duration) (int, bool, error) {
+func connect(parent context.Context, cfg config, heartbeat time.Duration, local *localMcp) (int, bool, error) {
 	endpoint, err := url.Parse(cfg.Server + "runner/connect")
 	if err != nil {
 		return 0, false, err
@@ -148,6 +155,23 @@ func connect(parent context.Context, cfg config, heartbeat time.Duration) (int, 
 		}
 	}
 	send(map[string]any{"type": "hello", "version": version, "scope": cfg.scope})
+	local.start(parent, cfg)
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		var revision uint64
+		for ctx.Err() == nil {
+			if report, next := local.report(revision); report != nil {
+				send(report)
+				revision = next
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-local.updates:
+			}
+		}
+	}()
 	fmt.Printf("Connected to %s.\n", endpoint.Host)
 	mode := "ask"
 	active := make(map[string]*liveCall)
@@ -192,12 +216,17 @@ func connect(parent context.Context, cfg config, heartbeat time.Duration) (int, 
 						value = result{"outcome": "ok", "text": directory}
 					}
 				} else {
-					value = dispatch(callCtx, cfg, mode, f, job.approval, func(message map[string]any) {
+					emit := func(message map[string]any) {
 						if message["type"] == "approval_required" {
 							job.waiting.Store(true)
 						}
 						send(message)
-					})
+					}
+					if f.Call.Tool == "mcp_call" {
+						value = local.call(callCtx, cfg.Level, mode, f, job.approval, emit)
+					} else {
+						value = dispatch(callCtx, cfg, mode, f, job.approval, emit)
+					}
 				}
 				activeMutex.Lock()
 				delete(active, f.ID)
