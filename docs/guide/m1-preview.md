@@ -32,7 +32,7 @@ pnpm --filter @prism/web dev
 
 ## 安装并连接验收用 Runner
 
-当前源码的 Runner 使用 Go。安装 Go 1.24 或更新版本后，在仓库根目录构建本机二进制。
+安装 Go 1.24 或更新版本后，在仓库根目录构建本机的 Go Runner。
 
 ```sh
 pnpm --filter @tulipe1735/prism-runner build
@@ -40,7 +40,8 @@ pnpm --filter @tulipe1735/prism-runner build
 ```
 
 Windows PowerShell 中使用
-`./apps/runner/dist/prism-runner.exe`。直接运行二进制无需 Node.js。使用 npm 打包时，安装包包含构建目标平台的二进制。
+`./apps/runner/dist/prism-runner.exe`。直接运行二进制无需 Node.js。npm 安装包包含构建目标平台的二进制，`prism-runner`
+命令通过 Node.js 启动它。
 
 ### 使用已发布的 M1 预览包
 
