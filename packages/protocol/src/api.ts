@@ -69,6 +69,9 @@ export const UpdateModelSettingsRequest = z.object({
   apiKey: z.string().min(1).optional(),
 });
 
+/** Public web pages are fetched by the Server. */
+export const WebFetchArgs = z.object({ url: z.string().url().max(8_192) });
+
 /** A tool call exactly as the model produced it; `arguments` is raw JSON text. */
 export const ModelToolCall = z.object({
   id: ToolCallId,

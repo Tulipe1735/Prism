@@ -280,7 +280,9 @@ export interface Harness {
 
 export async function startServer(): Promise<Harness> {
   const db = await database();
-  await db.query("truncate entries, sessions, model_settings, device_codes, runners");
+  await db.query(
+    "truncate entries, sessions, model_settings, device_codes, runners, skills, mcp_connections",
+  );
   const model = new FakeModel();
   let offset = 0;
   const app = createApp({

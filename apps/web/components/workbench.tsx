@@ -7,9 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SERVER_URL, useApi, useResource } from "../lib/use-api.ts";
 import { useDrafts } from "../lib/use-drafts.ts";
 import { Chat, Composer } from "./chat.tsx";
+import { McpPanel } from "./mcp-panel.tsx";
 import { RunnersPanel } from "./runners-panel.tsx";
 import { SessionList } from "./session-list.tsx";
 import { SettingsForm } from "./settings-panel.tsx";
+import { SkillsPanel } from "./skills-panel.tsx";
 
 type Panel = "sessions" | "runners" | "settings";
 
@@ -19,7 +21,7 @@ const RUNNER_POLL_MS = 15_000;
 /** The draft key for a conversation whose session is created on first send. */
 const NEW_SESSION = "new";
 
-export function Workbench() {
+export function Workbench({ sourceUrl }: { sourceUrl?: string } = {}) {
   if (!SERVER_URL) {
     return (
       <main className="flex min-h-dvh items-center justify-center p-6 text-sm text-danger">
@@ -27,10 +29,10 @@ export function Workbench() {
       </main>
     );
   }
-  return <ConfiguredWorkbench />;
+  return <ConfiguredWorkbench sourceUrl={sourceUrl} />;
 }
 
-function ConfiguredWorkbench() {
+function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
   const api = useApi();
   const sessions = useResource(api.listSessions);
   const runners = useResource(api.listRunners);
@@ -38,7 +40,10 @@ function ConfiguredWorkbench() {
   const [drafts, setDraft] = useDrafts();
   const [activeId, setActiveId] = useState<SessionId | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
-  const chosen = useRef(false);
+  const [useSourceDraft, setUseSourceDraft] = useState(sourceUrl !== undefined);
+  const chosen = useRef(sourceUrl !== undefined);
+  const draftKey =
+    sourceUrl === undefined ? NEW_SESSION : `${NEW_SESSION}:${sourceUrl}`;
 
   // Open the latest session once, unless the user already picked something.
   useEffect(() => {
@@ -152,8 +157,14 @@ function ConfiguredWorkbench() {
           <>
             <div className="flex-1" />
             <Composer
-              draft={drafts[NEW_SESSION] ?? ""}
-              onDraft={(text) => setDraft(NEW_SESSION, text)}
+              draft={
+                drafts[draftKey] ??
+                (useSourceDraft ? `请阅读这个页面：${sourceUrl}` : "")
+              }
+              onDraft={(text) => {
+                setUseSourceDraft(false);
+                setDraft(draftKey, text);
+              }}
               running={false}
               onSend={startSession}
             />
@@ -193,9 +204,35 @@ function ConfiguredWorkbench() {
               {settings.error ?? "加载中"}
             </p>
           )}
+          <Bookmarklet />
+          <SkillsPanel api={api} />
+          <McpPanel api={api} />
         </Sheet>
       )}
     </div>
+  );
+}
+
+function Bookmarklet() {
+  const [code, setCode] = useState("");
+  useEffect(() => {
+    const entry = JSON.stringify(new URL("/new?url=", window.location.origin).href);
+    setCode(
+      `javascript:void(window.open(${entry}+encodeURIComponent(location.href),"_blank","noopener"))`,
+    );
+  }, []);
+  return (
+    <label className="block border-t border-border p-4 text-sm">
+      将当前网页带入 Prism
+      <span className="mt-1 block text-muted">把下方代码保存为浏览器书签的网址。</span>
+      <textarea
+        className="mt-2 w-full rounded-lg border border-border bg-background p-2 font-mono text-sm"
+        value={code}
+        readOnly
+        rows={3}
+        onFocus={(event) => event.currentTarget.select()}
+      />
+    </label>
   );
 }
 
@@ -301,7 +338,7 @@ function Sheet({
         aria-modal="true"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="flex w-full flex-col bg-background lg:max-w-md lg:rounded-xl lg:border lg:border-border lg:shadow-xl"
+        className="flex min-h-0 w-full flex-col bg-background lg:max-h-[calc(100dvh-8rem)] lg:max-w-md lg:rounded-xl lg:border lg:border-border lg:shadow-xl"
       >
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
           <h2 className="font-semibold">{title}</h2>
@@ -314,7 +351,7 @@ function Sheet({
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        {children}
+        <div className="min-h-0 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

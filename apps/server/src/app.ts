@@ -5,6 +5,7 @@ import type { StreamChat } from "./model.ts";
 import { createServer, type Server } from "node:http";
 import { Agent } from "./agent.ts";
 import { createRequestListener } from "./http.ts";
+import { mcpRoutes, RemoteMcp } from "./mcp.ts";
 import { Relay } from "./relay.ts";
 import {
   deviceRoutes,
@@ -15,6 +16,7 @@ import {
 } from "./runners.ts";
 import { EventHub, SessionLog, sessionRoutes } from "./sessions.ts";
 import { ModelSettings, settingsRoutes } from "./settings.ts";
+import { skillRoutes, Skills } from "./skills.ts";
 
 export interface AppOptions {
   /** Migrated already. */
@@ -40,12 +42,16 @@ export function createApp(options: AppOptions): { server: Server; close: () => v
   const sessions = new SessionLog(db);
   const hub = new EventHub();
   const settings = new ModelSettings(db, options.secretKey);
+  const skills = new Skills(db);
+  const mcp = new RemoteMcp(db, options.secretKey, options.webOrigin);
   const agent = new Agent({
     sessions,
     runners,
     relay,
     hub,
     streamChat: options.streamChat,
+    skills,
+    mcp,
   });
   const device = deviceRoutes({
     db,
@@ -63,6 +69,8 @@ export function createApp(options: AppOptions): { server: Server; close: () => v
         ...runnerRoutes(runners),
         ...device.userRoutes,
         ...settingsRoutes(settings),
+        ...skillRoutes(skills),
+        ...mcpRoutes(mcp),
         ...sessionRoutes({ sessions, agent, hub, settings }),
       ],
     }),

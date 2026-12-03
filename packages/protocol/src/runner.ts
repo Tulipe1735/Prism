@@ -1,8 +1,11 @@
 import { z } from "zod";
+import { CachedSkill, SkillName } from "./skills.ts";
 
 /** Ids cross every boundary as strings; the brand keeps them from mixing. */
 export const RunnerId = z.string().min(1).brand<"RunnerId">();
 export type RunnerId = z.infer<typeof RunnerId>;
+
+export const LoadSkillArgs = z.object({ name: SkillName, runner: RunnerId.optional() });
 
 export const ToolCallId = z.string().min(1).brand<"ToolCallId">();
 export type ToolCallId = z.infer<typeof ToolCallId>;
@@ -115,6 +118,7 @@ export type OutputStream = z.infer<typeof OutputStream>;
 
 /** Frames the Server sends over the Runner's WebSocket. */
 export const ServerFrame = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("cache_skill"), id: ToolCallId, skill: CachedSkill }),
   z.object({
     type: z.literal("call"),
     id: ToolCallId,

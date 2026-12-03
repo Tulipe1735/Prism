@@ -13,6 +13,7 @@ import {
 import WebSocket from "ws";
 import { decide } from "./core/decide.ts";
 import { newInstructions } from "./core/instructions.ts";
+import { cacheSkill } from "./core/skill-cache.ts";
 import { execute, locate } from "./core/tools.ts";
 
 export type ConnectionEnd = "revoked" | "replaced" | "stopped";
@@ -198,6 +199,22 @@ function dispatcher(
   return {
     handle(frame) {
       switch (frame.type) {
+        case "cache_skill":
+          void cacheSkill(frame.skill).then(
+            (directory) =>
+              send({
+                type: "result",
+                id: frame.id,
+                result: { outcome: "ok", text: directory },
+              }),
+            (error: unknown) =>
+              send({
+                type: "result",
+                id: frame.id,
+                result: { outcome: "error", message: String(error) },
+              }),
+          );
+          return;
         case "call":
           if (!active.has(frame.id)) void run(frame);
           return;

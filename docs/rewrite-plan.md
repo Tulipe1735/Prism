@@ -7,12 +7,12 @@ Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `
 
 ## 目标结构
 
-| 位置                | 内容                                        | 部署                 |
-| ------------------- | ------------------------------------------- | -------------------- |
-| `apps/web`          | Next.js（App Router）工作台，手机布局优先   | Vercel               |
-| `apps/server`       | 服务端：Agent 循环、会话、密钥、Runner 中继 | Railway，单实例      |
-| `apps/runner`       | Runner，发布为 `@tulipe1735/prism-runner`   | 用户电脑，`npx` 运行 |
-| `packages/protocol` | 服务端 ↔ Runner、服务端 ↔ 工作台的 zod 协议 | 被其余三处引用       |
+| 位置                | 内容                                           | 部署            |
+| ------------------- | ---------------------------------------------- | --------------- |
+| `apps/web`          | Next.js（App Router）工作台，手机布局优先      | Vercel          |
+| `apps/server`       | 服务端：Agent 循环、会话、密钥、Runner 中继    | Railway，单实例 |
+| `apps/runner`       | Go Runner，npm 包为 `@tulipe1735/prism-runner` | 用户电脑        |
+| `packages/protocol` | 服务端 ↔ Runner、服务端 ↔ 工作台的 zod 协议    | 被其余三处引用  |
 
 - 工作台直接以 HTTP + SSE 连接服务端，不经 Next.js API 路由转发。
 - 服务端与 Runner 之间使用 WebSocket；Runner 主动出站连接。
@@ -33,7 +33,6 @@ M1 第一步一次性删除旧产品，不保留兼容层：
 
 | 内容                           | 旧位置                                | 何时需要 |
 | ------------------------------ | ------------------------------------- | -------- |
-| 网页抓取与正文提取             | `src/web/`                            | M2       |
 | 浏览器观察、目标引用、输入回执 | `src/browser/`、`src/kernel/browser/` | M6       |
 
 ## Runner
@@ -86,20 +85,10 @@ GitHub 预发布提供实机验收用的源码和 Runner 安装包。M1 的完�
 
 ### M2：jyywiki → Notion
 
-- 服务端
-  `web_fetch`：拒绝私有网段与元数据地址（`127/8`、`10/8`、`172.16/12`、`192.168/16`、`169.254/16`、IPv6 内网），每次重定向后重新校验，限制大小与超时。本机网页交给 Runner 上的
-  `curl`。
-- 入口：聊天中粘贴网址，或 `/new?url=<页面>`；桌面提供书签小工具。
-- Skills 面板：安装、启用/停用、删除。GitHub 安装支持
-  `owner/repo`、仓库链接与子目录链接；服务端下载对应 commit 的 tarball，在范围内找出所有
-  `SKILL.md`，每个所在目录是一个 skill，多个时让用户勾选；校验 frontmatter 的 `name` 与
-  `description`、单个 skill 不超过 5 MB、不收二进制可执行文件；记录来源、路径、commit
-  SHA 与内容哈希，只有用户点更新才重新拉取；只支持公开仓库。带脚本的 skill 首次使用时同步到 Runner 的
-  `~/.prism-runner/skills/<name>@<sha>/`。
-- 远程 MCP 配置在账号中：支持 MCP 规范的 OAuth（含动态客户端注册，服务端作为客户端，令牌加密保存并自动刷新）与固定 Bearer
-  Token；用 Notion 官方 MCP 验证。
-- 验收：在 jyywiki 页面点书签小工具，新会话读取页面，按笔记 skill 整理，经 Notion
-  MCP 写入并核对结果。
+实现见[网页读取与 Notion 工作流](guide/web-fetch.md)。
+
+待实机验收：在 jyywiki 页面点书签小工具，新会话读取页面，按笔记 skill 整理，经 Notion
+MCP 写入并核对结果。
 
 ### M3：Runner 本地 MCP
 

@@ -32,6 +32,18 @@ pnpm --filter @prism/web dev
 
 ## 安装并连接验收用 Runner
 
+当前源码的 Runner 使用 Go。安装 Go 1.24 或更新版本后，在仓库根目录构建本机二进制。
+
+```sh
+pnpm --filter @tulipe1735/prism-runner build
+./apps/runner/dist/prism-runner connect --server http://localhost:8787
+```
+
+Windows PowerShell 中使用
+`./apps/runner/dist/prism-runner.exe`。直接运行二进制无需 Node.js。使用 npm 打包时，安装包包含构建目标平台的二进制。
+
+### 使用已发布的 M1 预览包
+
 启动工作台后，在 Runner 面板复制连接命令，分别在 Windows PowerShell 和 WSL
 bash 中运行。预览版从 GitHub
 Release 安装 Runner。手动运行时，把示例域名换成实际服务端地址。
@@ -54,6 +66,15 @@ npm exec --yes --package=https://github.com/Tulipe1735/Prism/releases/download/w
 6. 在手机上打开电脑发起的会话，核对历史、审批结果和工具输出，再发送一条消息继续会话。
 
 完整的验收条件见 [M1 验收标准](../rewrite-plan.md#m1远程执行闭环)。
+
+## 通过 Magpie 接入模型
+
+在 Magpie 启动网关后，打开工作台的「设置 → 使用 Magpie」。如果 Magpie 与 Prism 服务端运行在同一环境，可用默认的
+`http://127.0.0.1:3425/v1`。在「模型」填入 Magpie 提供的完整模型 ID，然后保存并发送一条测试消息。[Magpie 网关文档](https://usemagpie.ai/docs/integrate)
+
+如果网关与 Prism 服务端分开运行，填写服务端可访问的网关地址（以 `/v1`
+结尾），并用 Magpie 发放的专用网关密钥替换预设值。浏览器或 Runner 所在机器的 `localhost`
+与服务端的 `localhost` 分开。[Magpie 远程接入](https://usemagpie.ai/docs/remote)
 
 ## 会话压缩与指令文件
 

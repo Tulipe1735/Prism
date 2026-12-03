@@ -16,6 +16,7 @@ afterEach(() => {
 
 interface Received {
   authorization: string | undefined;
+  path: string | undefined;
   body: any;
 }
 
@@ -31,6 +32,7 @@ async function endpoint(
     request.on("end", () => {
       received.push({
         authorization: request.headers.authorization,
+        path: request.url,
         body: JSON.parse(text),
       });
       if (status !== 200) {
@@ -187,5 +189,18 @@ describe("openAiChat", () => {
     const failure = collect(request(baseUrl));
     await expect(failure).rejects.toBeInstanceOf(ModelError);
     await expect(failure).rejects.toThrow("HTTP 401");
+  });
+
+  it("uses a Magpie gateway model ID and bearer token over Chat Completions", async () => {
+    const { baseUrl, received } = await endpoint([delta({ content: "Via Magpie" })]);
+    const model = { baseUrl, model: "office/group/coding", apiKey: "magpie-prism" };
+    await expect(collect(request(baseUrl, { model }))).resolves.toEqual([
+      { type: "text", text: "Via Magpie" },
+    ]);
+    expect(received[0]).toMatchObject({
+      path: "/v1/chat/completions",
+      authorization: "Bearer magpie-prism",
+      body: { model: "office/group/coding", stream: true },
+    });
   });
 });

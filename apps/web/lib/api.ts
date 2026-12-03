@@ -1,8 +1,14 @@
 import type { z } from "zod";
 import {
+  type AddMcpConnection,
   ApiError,
   type ApprovalMode,
   ApproveDeviceResponse,
+  DiscoverSkillsResponse,
+  type FinishMcpOAuth,
+  type InstallSkillsRequest,
+  McpConnection,
+  McpToolNames,
   ModelSettingsView,
   type RunnerId,
   RunnerView,
@@ -10,6 +16,8 @@ import {
   type SessionId,
   SessionSummary,
   SessionView,
+  SkillView,
+  StartMcpOAuth,
   type ToolCallId,
   type UpdateModelSettingsRequest,
 } from "@prism/protocol";
@@ -53,6 +61,20 @@ export interface EventStreamHandlers {
 
 /** One method per route in `@prism/protocol`'s api.ts. */
 export interface ApiClient {
+  listMcp: () => Promise<McpConnection[]>;
+  addMcp: (request: AddMcpConnection) => Promise<McpConnection>;
+  authorizeMcp: (id: string) => Promise<{ authorizationUrl: string }>;
+  completeMcp: (request: z.input<typeof FinishMcpOAuth>) => Promise<void>;
+  checkMcp: (id: string) => Promise<string[]>;
+  deleteMcp: (id: string) => Promise<void>;
+  listSkills: () => Promise<SkillView[]>;
+  discoverSkills: (source: string) => Promise<DiscoverSkillsResponse>;
+  installSkills: (
+    request: z.input<typeof InstallSkillsRequest>,
+  ) => Promise<SkillView[]>;
+  setSkillEnabled: (id: string, enabled: boolean) => Promise<SkillView>;
+  refreshSkill: (id: string) => Promise<SkillView>;
+  deleteSkill: (id: string) => Promise<void>;
   listRunners: () => Promise<RunnerView[]>;
   setApprovalMode: (id: RunnerId, approvalMode: ApprovalMode) => Promise<RunnerView>;
   revokeRunner: (id: RunnerId) => Promise<void>;
@@ -187,6 +209,23 @@ export function createApiClient({
   const runner = (id: RunnerId): string => `/runners/${encodeURIComponent(id)}`;
 
   return {
+    listMcp: () => json(McpConnection.array(), "GET", "/mcp"),
+    addMcp: (body) => json(McpConnection, "POST", "/mcp", body),
+    authorizeMcp: (id) =>
+      json(StartMcpOAuth, "POST", `/mcp/${encodeURIComponent(id)}/authorize`),
+    completeMcp: (body) => send("POST", "/mcp/complete", body),
+    checkMcp: (id) =>
+      json(McpToolNames, "POST", `/mcp/${encodeURIComponent(id)}/check`),
+    deleteMcp: (id) => send("DELETE", `/mcp/${encodeURIComponent(id)}`),
+    listSkills: () => json(SkillView.array(), "GET", "/skills"),
+    discoverSkills: (source) =>
+      json(DiscoverSkillsResponse, "POST", "/skills/discover", { source }),
+    installSkills: (body) => json(SkillView.array(), "POST", "/skills", body),
+    setSkillEnabled: (id, enabled) =>
+      json(SkillView, "PATCH", `/skills/${encodeURIComponent(id)}`, { enabled }),
+    refreshSkill: (id) =>
+      json(SkillView, "POST", `/skills/${encodeURIComponent(id)}/refresh`),
+    deleteSkill: (id) => send("DELETE", `/skills/${encodeURIComponent(id)}`),
     listRunners: () => json(RunnerList, "GET", "/runners"),
     setApprovalMode: (id: RunnerId, approvalMode: ApprovalMode) =>
       json(RunnerView, "PATCH", runner(id), { approvalMode }),

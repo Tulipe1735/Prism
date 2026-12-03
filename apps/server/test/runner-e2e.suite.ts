@@ -10,7 +10,8 @@ import type {
   SessionId,
   ToolResult,
 } from "@prism/protocol";
-import { type ChildProcess, spawn } from "node:child_process";
+import { Buffer } from "node:buffer";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
   mkdir,
@@ -25,7 +26,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { promisify } from "node:util";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import {
   callsTool,
   type EventStream,
@@ -34,7 +44,7 @@ import {
   startServer,
 } from "./harness.ts";
 
-const CLI = fileURLToPath(new URL("../../runner/src/cli.ts", import.meta.url));
+const NATIVE_RUNNER = fileURLToPath(new URL("../../runner/native/", import.meta.url));
 const WAIT_MS = 10_000;
 
 let h: Harness;
@@ -60,6 +70,21 @@ async function runners(): Promise<RunnerView[]> {
 }
 
 describe("real Runner CLI", () => {
+  let binaries: string;
+  let binary: string;
+
+  beforeAll(async () => {
+    binaries = await mkdtemp(path.join(tmpdir(), "prism-e2e-bin-"));
+    binary = path.join(binaries, "prism-runner");
+    await promisify(execFile)("go", ["build", "-o", binary, "."], {
+      cwd: NATIVE_RUNNER,
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    if (binaries) await rm(binaries, { recursive: true, force: true });
+  });
+
   beforeEach(async () => {
     h = await startServer();
     await h.setModel("alice");
@@ -69,11 +94,10 @@ describe("real Runner CLI", () => {
     await writeFile(path.join(root, "notes.txt"), "hello\n");
 
     output = "";
-    cli = spawn(
-      process.execPath,
-      [CLI, "connect", "--server", h.url, "--name", "e2e-runner"],
-      { env: { ...process.env, HOME: home }, stdio: ["pipe", "pipe", "pipe"] },
-    );
+    cli = spawn(binary, ["connect", "--server", h.url, "--name", "e2e-runner"], {
+      env: { ...process.env, HOME: home },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     cli.stdout!.on("data", (chunk) => (output += String(chunk)));
     cli.stderr!.on("data", (chunk) => (output += String(chunk)));
     exited = new Promise((resolve) => cli.once("exit", resolve));
@@ -258,5 +282,37 @@ describe("real Runner CLI", () => {
       await readFile(path.join(home, ".prism-runner", "config.json"), "utf8"),
     );
     expect(config.token).toBeUndefined();
+  });
+
+  it("caches supporting files for an installed skill on the chosen Runner", async () => {
+    const runner = await online();
+    const commit = "b".repeat(40);
+    await h.db.query(
+      `insert into skills (id, user_id, name, description, source, content_hash, files)
+       values ('test-skill', 'alice', 'notes', 'Take notes', $1, $2, $3)`,
+      [
+        { repository: "example/notes", directory: "", ref: null, commit },
+        "c".repeat(64),
+        {
+          "SKILL.md": Buffer.from("Notes instructions").toString("base64"),
+          "scripts/notes.sh": Buffer.from("printf 'notes'\n").toString("base64"),
+        },
+      ],
+    );
+    const { id, events } = await session();
+    h.model.script(
+      callsTool("load", "load_skill", { name: "notes", runner }),
+      says("Loaded."),
+    );
+    await send(id, "Use the notes skill.");
+    const directory = path.join(home, ".prism-runner", "skills", `notes@${commit}`);
+    expect(await toolResult(events)).toMatchObject({
+      outcome: "ok",
+      text: expect.stringContaining(directory),
+    });
+    expect(await readFile(path.join(directory, "scripts", "notes.sh"), "utf8")).toBe(
+      "printf 'notes'\n",
+    );
+    await events.idle();
   });
 });

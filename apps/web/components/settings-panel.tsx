@@ -55,6 +55,29 @@ export function SettingsForm({
       onSubmit={(event) => void submit(event)}
       className="flex flex-col gap-4 p-4"
     >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">模型连接</h3>
+        <button
+          type="button"
+          disabled={save.state === "saving"}
+          className="rounded-lg bg-surface px-3 py-2 text-sm font-medium"
+          onClick={() => {
+            setBaseUrl("http://127.0.0.1:3425/v1");
+            setModel("");
+            setApiKey("magpie-prism");
+            setSave({ state: "idle" });
+          }}
+        >
+          使用 Magpie
+        </button>
+      </div>
+      {baseUrl === "http://127.0.0.1:3425/v1" && (
+        <p className="text-sm text-muted">
+          如果 Magpie 和 Prism
+          服务端在不同机器上，请改填服务端可访问的网关地址和专用网关密钥。模型填 Magpie
+          中显示的完整 ID。
+        </p>
+      )}
       <label className="block text-sm font-medium">
         Base URL
         <input

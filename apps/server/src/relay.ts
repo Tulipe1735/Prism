@@ -4,6 +4,7 @@ import type { Duplex } from "node:stream";
 import { randomUUID } from "node:crypto";
 import {
   type ApprovalMode,
+  type CachedSkill,
   type OutputStream,
   type PermissionScope,
   RunnerCloseCode,
@@ -111,7 +112,7 @@ export class Relay {
    */
   async call(
     runnerId: RunnerId,
-    call: ToolCall,
+    call: ToolCall | { skill: CachedSkill },
     hooks: CallHooks,
     signal: AbortSignal,
     knownInstructions: Record<string, string>,
@@ -143,7 +144,12 @@ export class Relay {
       }
       connection.calls.set(id, live);
       signal.addEventListener("abort", abort, { once: true });
-      send(connection, { type: "call", id, call, knownInstructions });
+      send(
+        connection,
+        "skill" in call
+          ? { type: "cache_skill", id, skill: call.skill }
+          : { type: "call", id, call, knownInstructions },
+      );
       if (signal.aborted) abort();
     });
   }
