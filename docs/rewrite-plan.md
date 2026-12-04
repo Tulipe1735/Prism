@@ -3,8 +3,9 @@
 Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `v0.6.1`。为什么这样做见
 [ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 、
 [ADR 0002](adr/0002-skills-live-in-the-account.md)、
-[ADR 0003](adr/0003-native-go-runner-with-npm-launcher.md) 与
-[ADR 0004](adr/0004-root-write-command-sandbox.md)，术语见
+[ADR 0003](adr/0003-native-go-runner-with-npm-launcher.md)、
+[ADR 0004](adr/0004-root-write-command-sandbox.md) 与
+[ADR 0005](adr/0005-browser-through-agent-browser-mcp.md)，术语见
 [GLOSSARY.md](../GLOSSARY.md)。本文描述目标与里程碑；已实现的行为写进对应的指南或参考文档，并从这里删掉相应条目。
 
 ## 目标结构
@@ -106,20 +107,17 @@ MCP（含 Python 服务器），从工作台核对工具数量和失败状态，
 
 ### M6：浏览器能力
 
-浏览器观察与动作由 Runner 执行，基于
-[agent-browser](https://github.com/vercel-labs/agent-browser)（Apache-2.0，Rust
-CLI，通过 CDP 控制 Chrome）。它把页面读成无障碍树，每个可操作元素带一个引用（如
-`@e1`）；Agent 对引用执行动作，再读一次页面核对结果。`v0.6.1` 的浏览器代码不再找回。
+用户把 [agent-browser](https://github.com/vercel-labs/agent-browser)
+配置为 Runner 本地 MCP 服务器，浏览器调用沿用 M3 的路径和审批。需要登录态的页面通过
+`AGENT_BROWSER_AUTO_CONNECT` 接管用户正在使用的 Chrome，不做 Chrome 扩展。理由与限制见
+[ADR 0005](adr/0005-browser-through-agent-browser-mcp.md)。`v0.6.1`
+的浏览器代码不再找回。
 
-开工前用 ADR 定下：
-
-- 接入方式：`agent-browser mcp` 是 stdio MCP 服务器，工具带
-  `readOnlyHint`，可以直接走 M3 的本地 MCP 路径与审批规则；另一种是 Runner 把它包装成内置工具。倾向前者。
-- 登录态页面：先验证 `--auto-connect` 接管用户正在用的 Chrome（Chrome 144 起在
-  `chrome://inspect/#remote-debugging`
-  开启，首次连接时浏览器弹窗确认）。满足不了再做 Chrome 扩展。
-- 不可信内容：页面文字可能含提示注入，开启 `--content-boundaries`
-  标出页面来源的输出。接管用户 Chrome 时不能用 `--allowed-domains` 限制域名。
+- 写配置指南：安装 agent-browser 与浏览器、`mcp.json`
+  配置、接管 Chrome 的步骤、审批与安全限制。
+- 实机验收：在 Windows PowerShell 和 WSL
+  Runner 上打开网页、读取快照、点击和输入，并分别批准、拒绝一次调用；在 PowerShell
+  Runner 上接管已登录的 Chrome，读取一个需要登录的页面。
 
 ### M7：桌面操作
 
