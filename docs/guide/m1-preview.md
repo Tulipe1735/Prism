@@ -2,7 +2,8 @@
 
 使用
 [Web M1 预览版](https://github.com/Tulipe1735/Prism/releases/tag/web-m1-preview.1)、Node.js
-22.18.0 或更新版本、pnpm 和可用的 Postgres 数据库。服务端启动时创建所需的表。
+22.18.0 或更新版本、pnpm 和可用的 Postgres 数据库。服务端启动时创建所需的表。服务端用
+`node src/main.ts` 直接运行 TypeScript，Node.js 从 22.18.0 起默认支持这种运行方式。
 
 ## 启动服务端与工作台
 
@@ -41,7 +42,7 @@ pnpm --filter @tulipe1735/prism-runner build
 
 Windows PowerShell 中使用
 `./apps/runner/dist/prism-runner.exe`。直接运行二进制无需 Node.js。npm 安装包包含构建目标平台的二进制，`prism-runner`
-命令通过 Node.js 启动它。
+命令通过 Node.js 22 或更新版本启动它。
 
 ### 使用已发布的 M1 预览包
 
