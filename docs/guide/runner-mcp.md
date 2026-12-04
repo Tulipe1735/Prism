@@ -61,3 +61,5 @@ Runner 上线后会报告本地 MCP 的状态和工具列表。工作台的 Runn
 
 审批显示 Runner、MCP 服务器、工具名称和参数，批准只对这一次调用生效。服务器由本地配置启动，上述权限和审批约束的是 Agent 发出的工具调用。本地 MCP 进程没有操作系统沙箱，其工具的只读标记是防误操作的护栏。对
 `run_command` 的平台和档位限制见 [Runner 命令沙箱](runner-sandbox.md)。
+
+把浏览器配置为本地 MCP 服务器见 [在 Runner 上使用浏览器](runner-browser.md)。

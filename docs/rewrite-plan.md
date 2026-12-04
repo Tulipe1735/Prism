@@ -107,17 +107,9 @@ MCP（含 Python 服务器），从工作台核对工具数量和失败状态，
 
 ### M6：浏览器能力
 
-用户把 [agent-browser](https://github.com/vercel-labs/agent-browser)
-配置为 Runner 本地 MCP 服务器，浏览器调用沿用 M3 的路径和审批。需要登录态的页面通过
-`AGENT_BROWSER_AUTO_CONNECT` 接管用户正在使用的 Chrome，不做 Chrome 扩展。理由与限制见
-[ADR 0005](adr/0005-browser-through-agent-browser-mcp.md)。`v0.6.1`
-的浏览器代码不再找回。
+实现见 [在 Runner 上使用浏览器](guide/runner-browser.md)。
 
-- 写配置指南：安装 agent-browser 与浏览器、`mcp.json`
-  配置、接管 Chrome 的步骤、审批与安全限制。
-- 实机验收：在 Windows PowerShell 和 WSL
-  Runner 上打开网页、读取快照、点击和输入，并分别批准、拒绝一次调用；在 PowerShell
-  Runner 上接管已登录的 Chrome，读取一个需要登录的页面。
+待实机验收：在 PowerShell Runner 上接管已登录的 Chrome，读取一个需要登录的页面。
 
 ### M7：桌面操作
 
