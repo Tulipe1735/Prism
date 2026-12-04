@@ -11,7 +11,7 @@ The repository is mid-rewrite. Read these before changing anything:
 - [GLOSSARY.md](GLOSSARY.md) — the domain language. Name things in code, docs, tests and
   issues with its terms.
 - [docs/rewrite-plan.md](docs/rewrite-plan.md) — target layout, milestones, the current
-  milestone's acceptance criteria, and what to recover from `v0.6.1`.
+  milestone's acceptance criteria and what is still to build.
 - [docs/adr/](docs/adr/) — decisions that look surprising without their reasons. Read
   before proposing an alternative architecture; add one when a decision is hard to
   reverse, surprising, and the result of a real trade-off.

@@ -21,7 +21,7 @@ Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `
 - 存储只有 Postgres；Runner 连接保存在服务端进程内存中，不引入 Redis，不水平扩展。
 - 登录使用 Clerk，第一版只开放邀请注册。
 
-## 删除与找回
+## 删除
 
 M1 第一步一次性删除旧产品，不保留兼容层：
 
@@ -30,12 +30,6 @@ M1 第一步一次性删除旧产品，不保留兼容层：
   中指向它们的说明
 - `opencode.json`、`tsup.config.ts`，以及只服务旧产品的依赖：electron 相关、cordis、playwright、node-pty、xterm、chrome-remote-interface、@clerk/electron
 - 旧 npm 包 `@tulipe1735/prism` 在 M1 正式验收后标记为 deprecated
-
-以下内容在需要时从 `v0.6.1` 找回参考，而不是现在保留：
-
-| 内容                           | 旧位置                                | 何时需要 |
-| ------------------------------ | ------------------------------------- | -------- |
-| 浏览器观察、目标引用、输入回执 | `src/browser/`、`src/kernel/browser/` | M6       |
 
 ## Runner
 
@@ -110,6 +104,36 @@ MCP（含 Python 服务器），从工作台核对工具数量和失败状态，
 
 ### M5：macOS Runner
 
-### M6：浏览器能力与 Chrome 扩展
+### M6：浏览器能力
 
-浏览器观察与动作迁入 Runner；Chrome 扩展用于需要登录态才能读取的页面。
+浏览器观察与动作由 Runner 执行，基于
+[agent-browser](https://github.com/vercel-labs/agent-browser)（Apache-2.0，Rust
+CLI，通过 CDP 控制 Chrome）。它把页面读成无障碍树，每个可操作元素带一个引用（如
+`@e1`）；Agent 对引用执行动作，再读一次页面核对结果。`v0.6.1` 的浏览器代码不再找回。
+
+开工前用 ADR 定下：
+
+- 接入方式：`agent-browser mcp` 是 stdio MCP 服务器，工具带
+  `readOnlyHint`，可以直接走 M3 的本地 MCP 路径与审批规则；另一种是 Runner 把它包装成内置工具。倾向前者。
+- 登录态页面：先验证 `--auto-connect` 接管用户正在用的 Chrome（Chrome 144 起在
+  `chrome://inspect/#remote-debugging`
+  开启，首次连接时浏览器弹窗确认）。满足不了再做 Chrome 扩展。
+- 不可信内容：页面文字可能含提示注入，开启 `--content-boundaries`
+  标出页面来源的输出。接管用户 Chrome 时不能用 `--allowed-domains` 限制域名。
+
+### M7：桌面操作
+
+Runner 操作本机桌面应用，基于
+[agent-desktop](https://github.com/vercel-labs/agent-desktop)（Apache-2.0，Rust
+CLI）。它读取操作系统的无障碍树，而不是截图：macOS 用 AX API，Windows 用 UI
+Automation，Linux 用 AT-SPI。用法与 agent-browser 相同：读快照、对引用执行动作、再读一次核对。默认只走无障碍接口，不移动鼠标、不抢焦点；`--headed`
+才允许真实的键鼠输入。它同样提供 `agent-desktop mcp`。
+
+开工前用 ADR 定下：
+
+- 权限：桌面操作不受根目录约束，现有档位管不住。需要决定哪个档位允许它、`--headed`
+  是否单独审批。它的 MCP 工具没有
+  `readOnlyHint`，按 M3 规则在自动执行模式下每次调用都要审批。
+- 平台：macOS 13+（用户需授予「辅助功能」权限）、Windows 10 1809+、Ubuntu 24.04+。WSL
+  Runner 操作不到 Windows 桌面，Windows 桌面由 PowerShell Runner 负责。
+- 隐私：快照、剪贴板和截图可能含桌面上的私人内容，会发送到服务端和模型。
