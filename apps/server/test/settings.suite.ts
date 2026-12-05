@@ -95,7 +95,7 @@ describe("settings", () => {
     it("rejects a body that is not JSON", async () => {
       const response = await fetch(`${h.url}/settings/model`, {
         method: "PUT",
-        headers: { authorization: "Bearer alice" },
+        headers: { authorization: `Bearer ${h.user("alice").token}` },
         body: "{",
       });
       expect(response.status).toBe(400);

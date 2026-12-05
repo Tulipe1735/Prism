@@ -1,6 +1,6 @@
 /**
  * The real Runner CLI against the real Server: device binding, ask and auto
- * approval, a denied write, and revocation. Only Clerk and the model are faked.
+ * approval, a denied write, and revocation. The Server uses real accounts and a scripted model.
  */
 import type {
   PendingApproval,
@@ -362,8 +362,9 @@ describe("real Runner CLI", () => {
     const commit = "b".repeat(40);
     await h.db.query(
       `insert into skills (id, user_id, name, description, source, content_hash, files)
-       values ('test-skill', 'alice', 'notes', 'Take notes', $1, $2, $3)`,
+       values ('test-skill', $1, 'notes', 'Take notes', $2, $3, $4)`,
       [
+        h.user("alice").id,
         { repository: "example/notes", directory: "", ref: null, commit },
         "c".repeat(64),
         {

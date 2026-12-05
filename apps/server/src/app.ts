@@ -1,9 +1,10 @@
 import type { Buffer } from "node:buffer";
-import type { Authenticate } from "./auth.ts";
+import type { Accounts } from "./accounts.ts";
 import type { Db } from "./db.ts";
 import type { StreamChat } from "./model.ts";
 import { createServer, type Server } from "node:http";
 import { Agent } from "./agent.ts";
+import { authRoutes } from "./auth-routes.ts";
 import { createRequestListener } from "./http.ts";
 import { mcpRoutes, RemoteMcp } from "./mcp.ts";
 import { Relay } from "./relay.ts";
@@ -21,13 +22,13 @@ import { skillRoutes, Skills } from "./skills.ts";
 export interface AppOptions {
   /** Migrated already. */
   db: Db;
-  authenticate: Authenticate;
-  /** The workbench origin: CORS, Clerk's authorized party, device links. */
+  accounts: Accounts;
+  /** The workbench origin: CORS and device links. */
   webOrigin: string;
   /** Seals model keys at rest. */
   secretKey: Buffer;
   streamChat: StreamChat;
-  /** Milliseconds since the epoch; tests move it to expire device codes. */
+  /** Milliseconds since the epoch; tests move it to expire device codes and sign-in limits. */
   now?: () => number;
 }
 
@@ -60,12 +61,15 @@ export function createApp(options: AppOptions): { server: Server; close: () => v
     now: options.now ?? Date.now,
   });
 
+  const auth = authRoutes(options.accounts, options.now ?? Date.now);
+
   const server = createServer(
     createRequestListener({
       webOrigin: options.webOrigin,
-      authenticate: options.authenticate,
-      publicRoutes: device.publicRoutes,
+      authenticate: options.accounts.authenticate,
+      publicRoutes: [...auth.publicRoutes, ...device.publicRoutes],
       userRoutes: [
+        ...auth.userRoutes,
         ...runnerRoutes(runners),
         ...device.userRoutes,
         ...settingsRoutes(settings),

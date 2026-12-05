@@ -4,14 +4,17 @@
   "type": "module",
   "scripts": {
     "start": "node src/main.ts",
+    "invite": "node --env-file-if-exists=.env src/account-cli.ts invite",
+    "reset-password": "node --env-file-if-exists=.env src/account-cli.ts reset-password",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@clerk/backend": "3.34.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@prism/protocol": "workspace:*",
+    "better-auth": "1.7.29",
     "html-to-text": "9.0.5",
     "ipaddr.js": "2.2.0",
+    "kysely": "0.29.9",
     "pg": "8.23.1",
     "tar-stream": "3.1.7",
     "ws": "8.23.1",

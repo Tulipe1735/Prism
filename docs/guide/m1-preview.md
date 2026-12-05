@@ -7,14 +7,11 @@
 
 ## 启动服务端与工作台
 
-1. 在 Clerk Dashboard 为验收用应用启用 **Invite-only**
-   并发送邀请。受邀用户通过 Clerk 的 Account
-   Portal 接受邀请。服务端和工作台使用同一 Clerk 应用的密钥。[Clerk 访问模式](https://clerk.com/docs/guides/secure/restricting-access)
-   · [Clerk 邀请流程](https://clerk.com/docs/guides/users/inviting)
+1. 准备 Postgres 数据库。从使用 Clerk 的预览版切换时，请配置一个新的空数据库。用户需重新接受邀请并连接 Runner。
 2. 把 [服务端配置示例](../../apps/server/.env.example) 复制到 `apps/server/.env`。设置
-   `DATABASE_URL`、`CLERK_SECRET_KEY` 和 `PRISM_WEB_ORIGIN`。用
-   `openssl rand -base64 32` 生成
-   `PRISM_SECRET_KEY`，重启时沿用同一值，以便解密已保存的模型密钥。
+   `DATABASE_URL` 和 `PRISM_WEB_ORIGIN`。分别运行 `openssl rand -base64 32` 生成
+   `PRISM_AUTH_SECRET` 和
+   `PRISM_SECRET_KEY`。重启时沿用这两个值，以便验证登录会话和解密已保存的模型密钥。
 3. 把 [工作台配置示例](../../apps/web/.env.example) 复制到
    `apps/web/.env.local`。填写 Clerk 的公开密钥和密钥，并把
    `NEXT_PUBLIC_PRISM_SERVER_URL`
@@ -30,6 +27,17 @@
 pnpm --filter @prism/server exec node --env-file=.env src/main.ts
 pnpm --filter @prism/web dev
 ```
+
+## 创建邀请和密码重置链接
+
+服务端首次启动并创建表后，在使用同一数据库配置的终端执行以下命令。把生成的链接发给对应用户。
+
+```sh
+pnpm --filter @prism/server invite user@example.com
+pnpm --filter @prism/server reset-password user@example.com
+```
+
+邀请有效期为 7 天，只能用于尚未注册的邮箱。密码重置链接有效期为 24 小时，只能为已有账号创建。每个链接只能使用一次。重置密码后，该账号已有的登录会话立即失效。
 
 ## 安装并连接验收用 Runner
 

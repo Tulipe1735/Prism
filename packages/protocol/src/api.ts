@@ -13,8 +13,15 @@ import {
 } from "./runner.ts";
 
 /**
- * Workbench ↔ Server. Every route needs the signed-in user's bearer token.
- * Routes (all JSON):
+ * Workbench ↔ Server. Public routes (all JSON):
+ *   POST   /auth/sign-in                    SignInRequest → AuthTokenResponse
+ *   GET    /invites/:token                  → InviteView
+ *   POST   /invites/:token                  AcceptInviteRequest → AuthTokenResponse
+ *   POST   /password-resets/:token          ResetPasswordRequest → 204
+ *
+ * All other routes need the signed-in user's bearer token.
+ *   POST   /auth/sign-out                  → 204
+ *   GET    /me                             → MeView
  *   GET    /runners                         → RunnerView[]
  *   PATCH  /runners/:id                     UpdateRunnerRequest → RunnerView
  *   DELETE /runners/:id                     revoke; the Runner disconnects at once
@@ -41,6 +48,21 @@ export const ApiError = z.object({
   error: z.object({ code: z.string(), message: z.string() }),
 });
 export type ApiError = z.infer<typeof ApiError>;
+
+export const AuthEmail = z.string().trim().toLowerCase().pipe(z.email());
+const Password = z.string().min(8).max(128);
+export const AuthLinkToken = z.string().regex(/^[\w-]{43}$/);
+
+export const SignInRequest = z.object({ email: AuthEmail, password: Password });
+export const AcceptInviteRequest = z.object({
+  name: z.string().trim().min(1),
+  password: Password,
+});
+export const ResetPasswordRequest = z.object({ password: Password });
+
+export const AuthTokenResponse = z.object({ token: z.string().min(1) });
+export const InviteView = z.object({ email: z.email() });
+export const MeView = InviteView.extend({ name: z.string() });
 
 export const RunnerView = RunnerDescription.extend({
   id: RunnerId,
