@@ -5,8 +5,9 @@ Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `
 [ADR 0002](adr/0002-skills-live-in-the-account.md)、
 [ADR 0003](adr/0003-native-go-runner-with-npm-launcher.md)、
 [ADR 0004](adr/0004-root-write-command-sandbox.md)、
-[ADR 0005](adr/0005-browser-through-agent-browser-mcp.md) 与
-[ADR 0006](adr/0006-self-hosted-auth-with-better-auth.md)，术语见
+[ADR 0005](adr/0005-browser-through-agent-browser-mcp.md)、
+[ADR 0006](adr/0006-self-hosted-auth-with-better-auth.md) 与
+[ADR 0007](adr/0007-desktop-through-agent-desktop-mcp.md)，术语见
 [GLOSSARY.md](../GLOSSARY.md)。本文描述目标与里程碑；已实现的行为写进对应的指南或参考文档，并从这里删掉相应条目。
 
 ## 目标结构
@@ -115,17 +116,11 @@ MCP（含 Python 服务器），从工作台核对工具数量和失败状态，
 
 ### M7：桌面操作
 
-Runner 操作本机桌面应用，基于
-[agent-desktop](https://github.com/vercel-labs/agent-desktop)（Apache-2.0，Rust
-CLI）。它读取操作系统的无障碍树，而不是截图：macOS 用 AX API，Windows 用 UI
-Automation，Linux 用 AT-SPI。用法与 agent-browser 相同：读快照、对引用执行动作、再读一次核对。默认只走无障碍接口，不移动鼠标、不抢焦点；`--headed`
-才允许真实的键鼠输入。它同样提供 `agent-desktop mcp`。
+实现见 [在 Runner 上操作桌面](guide/runner-desktop.md)。
 
-开工前用 ADR 定下：
+待实机验收：
 
-- 权限：桌面操作不受根目录约束，现有档位管不住。需要决定哪个档位允许它、`--headed`
-  是否单独审批。它的 MCP 工具没有
-  `readOnlyHint`，按 M3 规则在自动执行模式下每次调用都要审批。
-- 平台：macOS 13+（用户需授予「辅助功能」权限）、Windows 10 1809+、Ubuntu 24.04+。WSL
-  Runner 操作不到 Windows 桌面，Windows 桌面由 PowerShell Runner 负责。
-- 隐私：快照、剪贴板和截图可能含桌面上的私人内容，会发送到服务端和模型。
+- 在 PowerShell Runner 上按指南配置 agent-desktop，工作台显示 `desktop`
+  和 25 个工具；不写 `tools`
+  时显示连接失败。在会话中读取计算器快照、按引用计算并核对结果，根目录内可写档位下每次调用都弹出审批。
+- 在 macOS 13+ 和 Ubuntu 24.04+ 上核对授权提示与快照。

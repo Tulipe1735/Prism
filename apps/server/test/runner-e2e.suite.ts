@@ -619,6 +619,50 @@ describe("real Runner CLI", () => {
     await events.idle();
   });
 
+  it("exposes only the tools mcp.json lists, even with full access", async () => {
+    const fixture = { command: process.execPath, args: [MCP_FIXTURE] };
+    const runner = await online(
+      "full-access",
+      JSON.stringify({
+        mcpServers: {
+          fixture: { ...fixture, tools: ["inspect", "exit"] },
+          typo: { ...fixture, tools: ["inspect", "insepct"] },
+        },
+      }),
+    );
+    expect(await mcpReport(runner)).toEqual({
+      servers: [
+        { name: "fixture", status: "ready", toolCount: 2 },
+        {
+          name: "typo",
+          status: "failed",
+          error: expect.stringContaining('"insepct"'),
+          toolCount: 0,
+        },
+      ],
+    });
+    const target = { runner, connection: "fixture" };
+    const { id, events } = await session();
+    h.model.script(
+      callsTool("list", "mcp_list_tools", target),
+      callsTool("excluded", "mcp_call", { ...target, name: "mutate" }),
+      says("Done."),
+    );
+    await send(id, "Try a tool the Runner does not expose.");
+    const listed = await toolResult(events);
+    if (listed.outcome !== "ok") throw new Error("MCP discovery failed.");
+    expect(JSON.parse(listed.text).map(({ name }: { name: string }) => name)).toEqual([
+      "inspect",
+      "exit",
+    ]);
+    expect(await toolResult(events)).toMatchObject({
+      outcome: "error",
+      message: expect.stringContaining('no tool "mutate"'),
+    });
+    expect(existsSync(path.join(root, "mutated"))).toBe(false);
+    await events.idle();
+  });
+
   it("stays online and reports invalid MCP configuration", async () => {
     const runner = await online("root-write", "{ invalid");
     const report = await mcpReport(runner);
