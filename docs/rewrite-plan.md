@@ -4,8 +4,9 @@ Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `
 [ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 、
 [ADR 0002](adr/0002-skills-live-in-the-account.md)、
 [ADR 0003](adr/0003-native-go-runner-with-npm-launcher.md)、
-[ADR 0004](adr/0004-root-write-command-sandbox.md) 与
-[ADR 0005](adr/0005-browser-through-agent-browser-mcp.md)，术语见
+[ADR 0004](adr/0004-root-write-command-sandbox.md)、
+[ADR 0005](adr/0005-browser-through-agent-browser-mcp.md) 与
+[ADR 0006](adr/0006-self-hosted-auth-with-better-auth.md)，术语见
 [GLOSSARY.md](../GLOSSARY.md)。本文描述目标与里程碑；已实现的行为写进对应的指南或参考文档，并从这里删掉相应条目。
 
 ## 目标结构
@@ -20,7 +21,8 @@ Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `
 - 工作台直接以 HTTP + SSE 连接服务端，不经 Next.js API 路由转发。
 - 服务端与 Runner 之间使用 WebSocket；Runner 主动出站连接。
 - 存储只有 Postgres；Runner 连接保存在服务端进程内存中，不引入 Redis，不水平扩展。
-- 登录使用 Clerk，第一版只开放邀请注册。
+- 登录使用服务端自托管的 Better
+  Auth：邮箱和密码登录，只能凭服务端命令行生成的邀请链接注册。
 
 ## 删除
 
@@ -70,7 +72,7 @@ M1 第一步一次性删除旧产品，不保留兼容层：
 
 GitHub 预发布提供实机验收用的源码和 Runner 安装包。M1 的完整验收条件如下：
 
-1. 受邀用户在手机 Safari 与电脑 Chrome 上用 Clerk 登录。
+1. 受邀用户在手机 Safari 与电脑 Chrome 上凭邀请链接注册，并用邮箱和密码登录。
 2. 填写 OpenAI 兼容的 Base URL、key、模型名；key 加密保存，接口不返回明文。
 3. 从工作台复制 Runner 安装和连接命令；设备码绑定；本地交互式设定根目录与档位；Windows（PowerShell）与 WSL（bash）各一个 Runner 显示在线。
 4. 会话中说“看看 WSL 里 prism 仓库最近的提交”：Agent 带 `runner` 调用
