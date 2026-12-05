@@ -4,8 +4,9 @@ import type { ModelSettingsView, RunnerView, SessionId } from "@prism/protocol";
 import type { ReactNode } from "react";
 import { Menu, Server, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clearToken } from "../lib/auth-token.ts";
 import { SERVER_URL, useApi, useResource } from "../lib/use-api.ts";
-import { useDrafts } from "../lib/use-drafts.ts";
+import { clearDrafts, useDrafts } from "../lib/use-drafts.ts";
 import { Chat, Composer } from "./chat.tsx";
 import { McpPanel } from "./mcp-panel.tsx";
 import { RunnersPanel } from "./runners-panel.tsx";
@@ -37,6 +38,7 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
   const sessions = useResource(api.listSessions);
   const runners = useResource(api.listRunners);
   const settings = useResource(api.getModelSettings);
+  const me = useResource(api.me);
   const [drafts, setDraft] = useDrafts();
   const [activeId, setActiveId] = useState<SessionId | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -78,6 +80,14 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
     ? sessions.data?.find((session) => session.id === activeId)?.title || "新会话"
     : "新会话";
 
+  async function signOut(): Promise<void> {
+    // Sign out locally even when the Server cannot be reached.
+    await api.signOut().catch(() => {});
+    clearToken();
+    clearDrafts();
+    location.replace("/sign-in");
+  }
+
   function select(id: SessionId | null): void {
     chosen.current = true;
     setActiveId(id);
@@ -104,6 +114,8 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
           onSelect={select}
           onNew={() => select(null)}
           onSettings={() => setPanel("settings")}
+          email={me.data?.email ?? null}
+          onSignOut={() => void signOut()}
         />
       </Drawer>
 

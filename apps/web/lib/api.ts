@@ -1,14 +1,18 @@
 import type { z } from "zod";
 import {
+  type AcceptInviteRequest,
   type AddMcpConnection,
   ApiError,
   type ApprovalMode,
   ApproveDeviceResponse,
+  AuthTokenResponse,
   DiscoverSkillsResponse,
   type FinishMcpOAuth,
   type InstallSkillsRequest,
+  InviteView,
   McpConnection,
   McpToolNames,
+  MeView,
   ModelSettingsView,
   type RunnerId,
   RunnerView,
@@ -43,6 +47,8 @@ export interface ApiClientOptions {
   baseUrl: string;
   /** The signed-in user's session token; sent as `Authorization: Bearer`. */
   getToken: () => Promise<string | null>;
+  /** The Server rejected the token that was sent: it expired or was revoked. */
+  onUnauthorized?: () => void;
   fetch?: typeof fetch;
 }
 
@@ -61,6 +67,17 @@ export interface EventStreamHandlers {
 
 /** One method per route in `@prism/protocol`'s api.ts. */
 export interface ApiClient {
+  /** Resolves to the new session token. */
+  signIn: (email: string, password: string) => Promise<string>;
+  signOut: () => Promise<void>;
+  me: () => Promise<MeView>;
+  getInvite: (token: string) => Promise<InviteView>;
+  /** Resolves to the new account's session token. */
+  acceptInvite: (
+    token: string,
+    request: z.input<typeof AcceptInviteRequest>,
+  ) => Promise<string>;
+  resetPassword: (token: string, password: string) => Promise<void>;
   listMcp: () => Promise<McpConnection[]>;
   addMcp: (request: AddMcpConnection) => Promise<McpConnection>;
   authorizeMcp: (id: string) => Promise<{ authorizationUrl: string }>;
@@ -98,6 +115,8 @@ export interface ApiClient {
 }
 
 type ApproveDeviceResponse = z.output<typeof ApproveDeviceResponse>;
+type InviteView = z.output<typeof InviteView>;
+type MeView = z.output<typeof MeView>;
 
 const RunnerList = RunnerView.array();
 const SessionList = SessionSummary.array();
@@ -105,6 +124,7 @@ const SessionList = SessionSummary.array();
 export function createApiClient({
   baseUrl,
   getToken,
+  onUnauthorized,
   fetch: fetchImpl = fetch,
 }: ApiClientOptions): ApiClient {
   const root = baseUrl.replace(/\/+$/, "");
@@ -133,6 +153,7 @@ export function createApiClient({
       if (init.signal?.aborted) throw error;
       throw new ApiRequestError(0, "network", "无法连接服务端");
     }
+    if (response.status === 401 && token) onUnauthorized?.();
     if (!response.ok) throw await errorFrom(response);
     return response;
   }
@@ -208,7 +229,20 @@ export function createApiClient({
   const session = (id: SessionId): string => `/sessions/${encodeURIComponent(id)}`;
   const runner = (id: RunnerId): string => `/runners/${encodeURIComponent(id)}`;
 
+  const link = (kind: string, token: string): string =>
+    `/${kind}/${encodeURIComponent(token)}`;
+
   return {
+    signIn: async (email, password) =>
+      (await json(AuthTokenResponse, "POST", "/auth/sign-in", { email, password }))
+        .token,
+    signOut: () => send("POST", "/auth/sign-out"),
+    me: () => json(MeView, "GET", "/me"),
+    getInvite: (token) => json(InviteView, "GET", link("invites", token)),
+    acceptInvite: async (token, body) =>
+      (await json(AuthTokenResponse, "POST", link("invites", token), body)).token,
+    resetPassword: (token, password) =>
+      send("POST", link("password-resets", token), { password }),
     listMcp: () => json(McpConnection.array(), "GET", "/mcp"),
     addMcp: (body) => json(McpConnection, "POST", "/mcp", body),
     authorizeMcp: (id) =>

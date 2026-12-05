@@ -10,9 +10,12 @@ import {
 } from "@prism/protocol";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { accountError } from "../components/account-forms.tsx";
 import { ApprovalCard } from "../components/approval-card.tsx";
 import { RunnersPanel } from "../components/runners-panel.tsx";
+import { SessionList } from "../components/session-list.tsx";
 import { ToolCallView } from "../components/tool-call.tsx";
+import { ApiRequestError } from "../lib/api.ts";
 
 /** The text a reader sees: markup and React's text separators removed. */
 function visibleText(element: ReactElement): string {
@@ -326,5 +329,46 @@ describe("RunnersPanel", () => {
     expect(panel(runner({ servers: [], error: "unexpected end of JSON" }))).toContain(
       "mcp.json：unexpected end of JSON",
     );
+  });
+});
+
+describe("account pages", () => {
+  const failure = (status: number, code: string) =>
+    new ApiRequestError(status, code, "server message");
+
+  it("explains the account errors a user can act on", () => {
+    expect(accountError(failure(401, "invalid_credentials"), null)).toBe(
+      "邮箱或密码不正确。",
+    );
+    expect(accountError(failure(429, "rate_limited"), null)).toContain("15 分钟");
+    expect(accountError(failure(404, "not_found"), "invite")).toContain("邀请链接无效");
+    expect(accountError(failure(404, "not_found"), "reset")).toContain("重置链接无效");
+    expect(accountError(failure(409, "account_exists"), "invite")).toContain(
+      "直接登录",
+    );
+  });
+
+  it("shows any other failure as the Server reported it", () => {
+    expect(accountError(failure(500, "internal"), null)).toBe("server message");
+  });
+});
+
+describe("SessionList", () => {
+  it("shows the signed-in account next to signing out", () => {
+    const html = renderToString(
+      <SessionList
+        sessions={[]}
+        error={null}
+        activeId={null}
+        onSelect={() => {}}
+        onNew={() => {}}
+        onSettings={() => {}}
+        email="me@prism.test"
+        onSignOut={() => {}}
+      />,
+    );
+
+    expect(html).toContain("me@prism.test");
+    expect(html).toContain('aria-label="退出登录"');
   });
 });

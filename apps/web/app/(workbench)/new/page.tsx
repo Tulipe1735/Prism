@@ -1,6 +1,6 @@
 import { WebFetchArgs } from "@prism/protocol";
 import { redirect } from "next/navigation";
-import { Workbench } from "../../components/workbench.tsx";
+import { Workbench } from "../../../components/workbench.tsx";
 
 export default async function NewSessionPage({
   searchParams,

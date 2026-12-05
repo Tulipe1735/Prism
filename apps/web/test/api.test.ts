@@ -1,6 +1,7 @@
 import type { SessionEvent, SessionId } from "@prism/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { ApiRequestError, createApiClient } from "../lib/api.ts";
+import { returnPath, signInPath } from "../lib/auth-token.ts";
 
 const sessionId = "s1" as SessionId;
 
@@ -121,6 +122,81 @@ describe("api client", () => {
       status: 0,
       code: "network",
     });
+  });
+});
+
+describe("account calls", () => {
+  function accountClient(token: string | null, response: () => Response) {
+    const onUnauthorized = vi.fn();
+    const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      response(),
+    );
+    const api = createApiClient({
+      baseUrl: "https://prism.example",
+      getToken: async () => token,
+      onUnauthorized,
+      fetch,
+    });
+    return { api, fetch, onUnauthorized };
+  }
+
+  it("signs in without a bearer token and returns the session token", async () => {
+    const { api, fetch } = accountClient(null, () =>
+      jsonResponse({ token: "tok_new" }),
+    );
+
+    await expect(api.signIn("me@prism.test", "correct horse")).resolves.toBe("tok_new");
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("https://prism.example/auth/sign-in");
+    expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      email: "me@prism.test",
+      password: "correct horse",
+    });
+  });
+
+  it("reports a rejected session token so the page can return to sign-in", async () => {
+    const { api, onUnauthorized } = accountClient("tok_old", () =>
+      jsonResponse({ error: { code: "unauthorized", message: "Sign in first." } }, 401),
+    );
+
+    await expect(api.listSessions()).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a failed sign-in on the page instead of treating it as an expired session", async () => {
+    const { api, onUnauthorized } = accountClient(null, () =>
+      jsonResponse({ error: { code: "invalid_credentials", message: "nope" } }, 401),
+    );
+
+    await expect(api.signIn("me@prism.test", "wrong password")).rejects.toMatchObject({
+      code: "invalid_credentials",
+    });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it("puts link tokens in the path", async () => {
+    const { api, fetch } = accountClient(
+      null,
+      () => new Response(null, { status: 204 }),
+    );
+
+    await api.resetPassword("a/b", "new password");
+    expect(fetch.mock.calls[0]![0]).toBe("https://prism.example/password-resets/a%2Fb");
+  });
+});
+
+describe("sign-in return path", () => {
+  it("returns to the page that needed a session", () => {
+    expect(signInPath("/device?code=AB12")).toBe(
+      "/sign-in?next=%2Fdevice%3Fcode%3DAB12",
+    );
+    expect(returnPath("/device?code=AB12")).toBe("/device?code=AB12");
+  });
+
+  it("refuses to leave the workbench origin", () => {
+    for (const next of [undefined, "https://evil.test", "//evil.test", "/\\evil.test"])
+      expect(returnPath(next)).toBe("/");
   });
 });
 

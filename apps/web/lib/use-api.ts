@@ -1,21 +1,32 @@
-import { useAuth } from "@clerk/nextjs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { type ApiClient, createApiClient, errorMessage } from "./api.ts";
+import { clearToken, readToken, signInPath } from "./auth-token.ts";
 
 /** Inlined at build time; empty when the deployment forgot it. */
 // Next inlines only the literal `process.env.NEXT_PUBLIC_*` expression into browser code.
 // eslint-disable-next-line node/prefer-global/process
 export const SERVER_URL = process.env.NEXT_PUBLIC_PRISM_SERVER_URL ?? "";
 
-/** One client for the page's lifetime; each request asks Clerk for a fresh token. */
+/** Sends the stored session token; a rejected token returns the user to sign-in. */
 export function useApi(): ApiClient {
-  const { getToken } = useAuth();
-  const latest = useRef(getToken);
-  useEffect(() => {
-    latest.current = getToken;
-  });
   return useMemo(
-    () => createApiClient({ baseUrl: SERVER_URL, getToken: () => latest.current() }),
+    () =>
+      createApiClient({
+        baseUrl: SERVER_URL,
+        getToken: async () => readToken(),
+        onUnauthorized: () => {
+          clearToken();
+          location.replace(signInPath(location.pathname + location.search));
+        },
+      }),
+    [],
+  );
+}
+
+/** For the account pages, which run without a session. */
+export function usePublicApi(): ApiClient {
+  return useMemo(
+    () => createApiClient({ baseUrl: SERVER_URL, getToken: async () => null }),
     [],
   );
 }

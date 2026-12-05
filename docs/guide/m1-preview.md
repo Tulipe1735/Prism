@@ -12,8 +12,7 @@
    `DATABASE_URL` 和 `PRISM_WEB_ORIGIN`。分别运行 `openssl rand -base64 32` 生成
    `PRISM_AUTH_SECRET` 和
    `PRISM_SECRET_KEY`。重启时沿用这两个值，以便验证登录会话和解密已保存的模型密钥。
-3. 把 [工作台配置示例](../../apps/web/.env.example) 复制到
-   `apps/web/.env.local`。填写 Clerk 的公开密钥和密钥，并把
+3. 把 [工作台配置示例](../../apps/web/.env.example) 复制到 `apps/web/.env.local`，把
    `NEXT_PUBLIC_PRISM_SERVER_URL`
    设置为浏览器可访问的服务端地址。生产构建在构建时读取此地址。
 4. 用手机验收时，使用手机和电脑都能访问的 HTTPS 地址。将工作台的实际来源填入
@@ -37,7 +36,7 @@ pnpm --filter @prism/server invite user@example.com
 pnpm --filter @prism/server reset-password user@example.com
 ```
 
-邀请有效期为 7 天，只能用于尚未注册的邮箱。密码重置链接有效期为 24 小时，只能为已有账号创建。每个链接只能使用一次。重置密码后，该账号已有的登录会话立即失效。
+邀请有效期为 7 天，只能用于尚未注册的邮箱。密码重置链接有效期为 24 小时，只能为已有账号创建。每个链接只能使用一次。用户打开邀请链接，填写名字和密码后进入工作台；之后在登录页用邮箱和密码登录。重置密码后，该账号已有的登录会话立即失效。
 
 ## 安装并连接验收用 Runner
 

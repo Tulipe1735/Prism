@@ -1,4 +1,4 @@
-import { DeviceApproval } from "../../components/device-approval.tsx";
+import { DeviceApproval } from "../../../components/device-approval.tsx";
 
 export default async function DevicePage({
   searchParams,
