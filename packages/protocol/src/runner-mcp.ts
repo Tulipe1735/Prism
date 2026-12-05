@@ -41,7 +41,7 @@ export const RunnerMcpReport = z.object({
   servers: z
     .array(
       z
-        .object({ ...serverStatus, tools: z.array(RunnerMcpTool).max(64) })
+        .object({ ...serverStatus, tools: z.array(RunnerMcpTool).max(128) })
         .refine((server) => JSON.stringify(server).length <= 131_072, {
           message: "MCP server report is too large.",
         }),
@@ -55,7 +55,7 @@ export type RunnerMcpReport = z.infer<typeof RunnerMcpReport>;
 /** Workbench snapshot, without tool schemas. */
 export const RunnerMcpView = z.object({
   servers: z
-    .array(z.object({ ...serverStatus, toolCount: z.number().int().min(0).max(64) }))
+    .array(z.object({ ...serverStatus, toolCount: z.number().int().min(0).max(128) }))
     .max(16),
   error: reportError,
 });

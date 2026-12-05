@@ -21,7 +21,7 @@ const (
 	mcpStartupTimeout = 15 * time.Second
 	mcpConfigLimit    = 1 << 20
 	mcpServerLimit    = 16
-	mcpToolLimit      = 64
+	mcpToolLimit      = 128
 	mcpReportLimit    = 131072
 )
 
@@ -217,7 +217,7 @@ func discoverMcpTools(ctx context.Context, session *mcp.ClientSession) ([]mcpToo
 			return nil, errors.New("Could not list MCP tools.")
 		}
 		if len(tools) == mcpToolLimit {
-			return nil, errors.New("The MCP server advertises more than 64 tools.")
+			return nil, fmt.Errorf("The MCP server advertises more than %d tools.", mcpToolLimit)
 		}
 		if tool == nil || len(tool.Name) == 0 || len(tool.Name) > 256 || names[tool.Name] {
 			return nil, errors.New("The MCP server advertises an invalid or duplicate tool name.")

@@ -39,7 +39,7 @@ agent-browser install
 - 浏览器默认无界面运行。想看到浏览器窗口，在 `env` 中加入
   `"AGENT_BROWSER_HEADED": "1"`。
 - 不要加
-  `--tools all`。它有 161 个工具，超过 Runner 每台 MCP 服务器 64 个的上限，服务器会显示为连接失败。
+  `--tools all`。它有 161 个工具，超过 Runner 每台 MCP 服务器 128 个的上限，服务器会显示为连接失败。
 
 ## 在会话中使用
 

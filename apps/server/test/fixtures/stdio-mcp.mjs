@@ -12,6 +12,13 @@ const tools = [
   })),
   { name: "mutate", inputSchema, annotations: { readOnlyHint: false } },
   { name: "exit", inputSchema },
+  ...Array.from(
+    { length: Number(process.env.PRISM_MCP_TEST_EXTRA_TOOLS ?? 0) },
+    (_, i) => ({
+      name: `extra-${i}`,
+      inputSchema,
+    }),
+  ),
 ];
 const waits = new Map();
 

@@ -44,7 +44,7 @@ if __name__ == "__main__":
 
 ## 查看状态与调用工具
 
-Runner 上线后会报告本地 MCP 的状态和工具列表。工作台的 Runner 面板在每台在线 Runner 下列出服务器、工具数量和失败原因。缺少配置文件表示没有本地 MCP 服务器。配置无效、服务器启动失败或进程退出时，Runner 保持在线，并报告相应错误。一次配置最多支持 16 台 MCP 服务器，每台最多报告 64 个工具。
+Runner 上线后会报告本地 MCP 的状态和工具列表。工作台的 Runner 面板在每台在线 Runner 下列出服务器、工具数量和失败原因。缺少配置文件表示没有本地 MCP 服务器。配置无效、服务器启动失败或进程退出时，Runner 保持在线，并报告相应错误。一次配置最多支持 16 台 MCP 服务器，每台最多报告 128 个工具。
 
 在会话里告诉 Agent 使用哪个 Runner 和 MCP 服务器，例如「用 WSL Runner 上 `notes` 的
 `workspace_label`
@@ -62,4 +62,6 @@ Runner 上线后会报告本地 MCP 的状态和工具列表。工作台的 Runn
 审批显示 Runner、MCP 服务器、工具名称和参数，批准只对这一次调用生效。服务器由本地配置启动，上述权限和审批约束的是 Agent 发出的工具调用。本地 MCP 进程没有操作系统沙箱，其工具的只读标记是防误操作的护栏。对
 `run_command` 的平台和档位限制见 [Runner 命令沙箱](runner-sandbox.md)。
 
-把浏览器配置为本地 MCP 服务器见 [在 Runner 上使用浏览器](runner-browser.md)。
+把浏览器配置为本地 MCP 服务器见
+[在 Runner 上使用浏览器](runner-browser.md)，操作桌面应用见
+[在 Runner 上操作桌面应用](runner-desktop.md)。

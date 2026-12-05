@@ -619,6 +619,29 @@ describe("real Runner CLI", () => {
     await events.idle();
   });
 
+  it("reports at most 128 tools per local MCP server", async () => {
+    const server = (extraTools: number): Record<string, unknown> => ({
+      command: process.execPath,
+      args: [MCP_FIXTURE],
+      env: { PRISM_MCP_TEST_EXTRA_TOOLS: String(extraTools) },
+    });
+    const runner = await online(
+      "root-write",
+      JSON.stringify({ mcpServers: { wide: server(124), "too-wide": server(125) } }),
+    );
+    expect(await mcpReport(runner)).toEqual({
+      servers: [
+        {
+          name: "too-wide",
+          status: "failed",
+          error: "The MCP server advertises more than 128 tools.",
+          toolCount: 0,
+        },
+        { name: "wide", status: "ready", toolCount: 128 },
+      ],
+    });
+  });
+
   it("stays online and reports invalid MCP configuration", async () => {
     const runner = await online("root-write", "{ invalid");
     const report = await mcpReport(runner);
