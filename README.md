@@ -21,7 +21,7 @@ PowerShell 或 WSL bash 中执行命令与文件操作；能力来自内置工�
 Runner 会在你的电脑上执行 Agent 发来的命令。在支持沙箱的 Linux、WSL 和 macOS 上，「根目录内可写」档位限制命令直接写入根目录及允许的位置，读取仍可访问根目录外。命令可能通过本地服务在沙箱外写入。Windows 和其他沙箱不可用的环境仍无操作系统写入约束。高风险命令判定只是防误操作的护栏。只把 Runner 连接到你信任的 Prism 服务端。详见
 [Runner 命令沙箱](docs/guide/runner-sandbox.md)。
 
-配置为本地 MCP 的浏览器不在沙箱内，接管已登录的 Chrome 后可操作所有已登录网站，见[在 Runner 上使用浏览器](docs/guide/runner-browser.md)。
+配置为本地 MCP 的浏览器不在沙箱内，接管已登录的 Chrome 后可操作所有已登录网站，见[在 Runner 上使用浏览器](docs/guide/runner-browser.md)。配置为本地 MCP 的桌面操作也不在沙箱内，能启动任意程序并读取桌面上的窗口内容，见[在 Runner 上操作桌面应用](docs/guide/runner-desktop.md)。
 
 ## 许可
 

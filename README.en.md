@@ -31,7 +31,10 @@ a guardrail against mistakes. Connect Runners only to a Prism Server you trust. 
 [Runner command sandbox guide](docs/guide/runner-sandbox.md) (Chinese). A browser
 configured as a Runner-local MCP server runs outside the sandbox, and one that takes
 over your signed-in Chrome can act on every site you are signed in to; see the
-[Runner browser guide](docs/guide/runner-browser.md) (Chinese).
+[Runner browser guide](docs/guide/runner-browser.md) (Chinese). Desktop control
+configured as a Runner-local MCP server also runs outside the sandbox, can start any
+program and reads window contents on your desktop; see the
+[Runner desktop guide](docs/guide/runner-desktop.md) (Chinese).
 
 ## License
 
