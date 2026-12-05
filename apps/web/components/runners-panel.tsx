@@ -1,6 +1,12 @@
-import type { ApprovalMode, RunnerId, RunnerView } from "@prism/protocol";
+import type {
+  ApprovalMode,
+  RunnerId,
+  RunnerMcpView,
+  RunnerSandbox,
+  RunnerView,
+} from "@prism/protocol";
 import type { ApiClient } from "../lib/api.ts";
-import { Check, Copy, Folder } from "lucide-react";
+import { Check, Copy, Folder, Plug, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { errorMessage } from "../lib/api.ts";
 import {
@@ -106,6 +112,14 @@ function RunnerCard({
       ) : (
         <p className="mt-1 text-xs text-muted">尚未连接</p>
       )}
+      {runner.online && runner.sandbox && (
+        <Sandbox
+          sandbox={runner.sandbox}
+          root={runner.scope?.root}
+          writableDirs={runner.scope?.writableDirs ?? []}
+        />
+      )}
+      {runner.online && runner.mcp && <McpServers mcp={runner.mcp} />}
       <div
         role="group"
         aria-label="审批模式"
@@ -168,6 +182,86 @@ function RunnerCard({
   );
 }
 
+const sandboxKind: Record<
+  Extract<RunnerSandbox, { status: "active" }>["kind"],
+  string
+> = { landlock: "Landlock", seatbelt: "Seatbelt" };
+
+/** Whether root-write commands are confined; an unavailable sandbox says why. */
+function Sandbox({
+  sandbox,
+  root,
+  writableDirs,
+}: {
+  sandbox: RunnerSandbox;
+  root: string | undefined;
+  writableDirs: string[];
+}) {
+  if (sandbox.status === "unavailable") {
+    return (
+      <p className="mt-1 flex items-start gap-1 text-xs text-warning">
+        <ShieldAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+        <span className="break-all">{`命令无沙箱：${sandbox.reason}`}</span>
+      </p>
+    );
+  }
+  const extra = writableDirs.filter((dir) => dir !== root);
+  return (
+    <div className="mt-1 text-xs text-muted">
+      <p className="flex items-center gap-1">
+        <ShieldCheck className="size-3.5 shrink-0 text-success" aria-hidden />
+        {`命令写入受限 · ${sandboxKind[sandbox.kind]}`}
+      </p>
+      {extra.length > 0 && (
+        <ul aria-label="额外可写目录" className="mt-0.5 pl-4.5 font-mono">
+          {extra.map((dir) => (
+            <li key={dir} className="break-all">
+              {dir}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Local MCP servers from `~/.prism-runner/mcp.json`; failures stay visible. */
+function McpServers({ mcp }: { mcp: RunnerMcpView }) {
+  if (!mcp.error && mcp.servers.length === 0) return null;
+  return (
+    <section aria-label="本地 MCP" className="mt-3 border-t border-border pt-2">
+      <h3 className="flex items-center gap-1 text-xs font-medium text-muted">
+        <Plug className="size-3.5" aria-hidden />
+        MCP
+      </h3>
+      {mcp.error && (
+        <p className="mt-1 text-xs break-all text-danger">{`mcp.json：${mcp.error}`}</p>
+      )}
+      <ul className="mt-1 flex flex-col gap-1">
+        {mcp.servers.map((server) => (
+          <li key={server.name} className="text-xs">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className={`size-1.5 shrink-0 rounded-full ${server.status === "ready" ? "bg-success" : "bg-danger"}`}
+              />
+              <span className="min-w-0 flex-1 truncate font-mono">{server.name}</span>
+              <span
+                className={`shrink-0 ${server.status === "ready" ? "text-muted" : "text-danger"}`}
+              >
+                {server.status === "ready" ? `${server.toolCount} 个工具` : "连接失败"}
+              </span>
+            </div>
+            {server.error && (
+              <p className="mt-0.5 pl-3.5 break-all text-danger">{server.error}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function AddRunner({ serverUrl }: { serverUrl: string }) {
   const runnerPackage =
     "https://github.com/Tulipe1735/Prism/releases/download/web-m1-preview.1/tulipe1735-prism-runner-0.1.0.tgz";
@@ -205,7 +299,9 @@ function AddRunner({ serverUrl }: { serverUrl: string }) {
         </button>
       </div>
       <p className="mt-2 text-xs text-muted">
-        命令直接在你的电脑上运行，没有沙箱；高风险命令审批只是防误操作的护栏，不是安全边界。
+        命令在你的电脑上运行。Linux、WSL 和 macOS
+        上，「根目录内可写」档位限制命令能写入的位置；Windows
+        上没有命令沙箱。高风险命令审批只是防误操作的护栏。
       </p>
     </section>
   );

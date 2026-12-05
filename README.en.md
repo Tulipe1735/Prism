@@ -22,10 +22,16 @@ updates.
 
 ## Security
 
-A Runner executes commands sent by the agent on your machine. Commands currently run
-without an OS sandbox: the root directory confines file tools only, and high-risk
-command detection is a guardrail against mistakes. Connect Runners only to a Prism
-Server you trust.
+A Runner executes commands sent by the agent on your machine. With `root-write` on
+supported Linux, WSL and macOS systems, the OS confines direct command writes to the
+root directory and allowed locations. Commands retain read access outside the root and
+can still delegate writes to local services. Windows and environments where the sandbox
+is unavailable run commands without OS write confinement. High-risk command detection is
+a guardrail against mistakes. Connect Runners only to a Prism Server you trust. See the
+[Runner command sandbox guide](docs/guide/runner-sandbox.md) (Chinese). A browser
+configured as a Runner-local MCP server runs outside the sandbox, and one that takes
+over your signed-in Chrome can act on every site you are signed in to; see the
+[Runner browser guide](docs/guide/runner-browser.md) (Chinese).
 
 ## License
 

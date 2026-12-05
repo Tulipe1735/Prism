@@ -1,4 +1,5 @@
 import type { AddressInfo } from "node:net";
+import type { Accounts } from "../src/accounts.ts";
 import type { ChatEvent, ChatRequest, StreamChat } from "../src/model.ts";
 import { randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
@@ -14,25 +15,60 @@ import {
   type SessionEvent,
   type SessionId,
 } from "@prism/protocol";
+import { PGliteDialect } from "kysely";
 import { WebSocket } from "ws";
+import { createAccounts } from "../src/accounts.ts";
 import { createApp } from "../src/app.ts";
-import { bearerToken, UserId } from "../src/auth.ts";
 import { migrate } from "../src/db.ts";
 
 export const WEB_ORIGIN = "https://prism.test";
 export const MODEL_KEY = "sk-test-0123456789abcdef";
 const WAIT_MS = 5_000;
 
-let shared: Promise<PGlite> | undefined;
+interface FixtureAccount {
+  id: string;
+  token: string;
+}
+
+interface Fixtures {
+  db: PGlite;
+  accounts: Accounts;
+  users: Map<string, FixtureAccount>;
+}
+
+let shared: Promise<Fixtures> | undefined;
 
 /** The one migrated database. Its first start takes seconds. */
-export async function database(): Promise<PGlite> {
+async function fixtures(): Promise<Fixtures> {
   shared ??= (async () => {
     const db = new PGlite();
     await migrate(db);
-    return db;
+    const accounts = createAccounts({
+      dialect: new PGliteDialect({ pglite: db }),
+      secret: randomBytes(32).toString("base64"),
+      webOrigin: WEB_ORIGIN,
+    });
+    await accounts.migrate();
+    const users = new Map<string, FixtureAccount>();
+    for (const name of ["alice", "bob"]) {
+      const email = `${name}@prism.test`;
+      const invite = await accounts.issueInvite(email);
+      const token = await accounts.acceptInvite(invite, name, "fixture password");
+      const {
+        rows: [user],
+      } = await db.query<{ id: string }>('select id from "user" where email = $1', [
+        email,
+      ]);
+      if (!user) throw new Error(`Missing fixture account ${email}.`);
+      users.set(name, { id: user.id, token });
+    }
+    return { db, accounts, users };
   })();
   return shared;
+}
+
+export async function database(): Promise<PGlite> {
+  return (await fixtures()).db;
 }
 
 export type Turn = (request: ChatRequest) => AsyncIterable<ChatEvent>;
@@ -164,7 +200,7 @@ export class FakeRunner {
 
   /** Says hello and returns the approval mode the Server pushes back. */
   async hello(scope: PermissionScope = DEFAULT_SCOPE): Promise<string> {
-    this.send({ type: "hello", version: "0.1.0", scope });
+    this.send({ type: "hello", version: "0.1.0", scope: { ...scope, sandbox: null } });
     return (await this.next("set_approval_mode")).mode;
   }
 
@@ -186,12 +222,12 @@ export class EventStream {
 
   static async open(
     url: string,
-    user: string,
+    token: string,
     sessionId: SessionId,
   ): Promise<EventStream> {
     const stream = new EventStream();
     const response = await fetch(`${url}/sessions/${sessionId}/events`, {
-      headers: { authorization: `Bearer ${user}` },
+      headers: { authorization: `Bearer ${token}` },
       signal: stream.#abort.signal,
     });
     if (!response.ok || response.body === null)
@@ -252,7 +288,15 @@ export interface ApiResponse {
 export interface Harness {
   url: string;
   db: PGlite;
+  accounts: Accounts;
+  user: (name: string) => FixtureAccount;
   model: FakeModel;
+  request: (
+    token: string | null,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => Promise<ApiResponse>;
   /** Moves the Server's clock forward. */
   advanceClock: (ms: number) => void;
   api: (
@@ -279,17 +323,15 @@ export interface Harness {
 }
 
 export async function startServer(): Promise<Harness> {
-  const db = await database();
-  await db.query("truncate entries, sessions, model_settings, device_codes, runners");
+  const { db, accounts, users } = await fixtures();
+  await db.query(
+    "truncate entries, sessions, model_settings, device_codes, runners, skills, mcp_connections",
+  );
   const model = new FakeModel();
   let offset = 0;
   const app = createApp({
     db,
-    // The bearer token is the user id.
-    authenticate: async (request) => {
-      const token = bearerToken(request);
-      return token === null ? null : UserId.parse(token);
-    },
+    accounts,
     webOrigin: WEB_ORIGIN,
     secretKey: randomBytes(32),
     streamChat: model.stream,
@@ -300,11 +342,17 @@ export async function startServer(): Promise<Harness> {
   const runners: FakeRunner[] = [];
   const streams: EventStream[] = [];
 
-  const api: Harness["api"] = async (user, method, path, body) => {
+  function user(name: string): FixtureAccount {
+    const account = users.get(name);
+    if (!account) throw new Error(`Unknown fixture account ${name}.`);
+    return account;
+  }
+
+  const request: Harness["request"] = async (token, method, path, body) => {
     const response = await fetch(`${url}${path}`, {
       method,
       headers: {
-        ...(user === null ? {} : { authorization: `Bearer ${user}` }),
+        ...(token === null ? {} : { authorization: `Bearer ${token}` }),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -315,6 +363,9 @@ export async function startServer(): Promise<Harness> {
       body: text === "" ? undefined : JSON.parse(text),
     };
   };
+
+  const api: Harness["api"] = (name, method, path, body) =>
+    request(name === null ? null : user(name).token, method, path, body);
 
   const connect: Harness["connect"] = async (token) => {
     const runner = await FakeRunner.connect(url, token);
@@ -340,6 +391,9 @@ export async function startServer(): Promise<Harness> {
   return {
     url,
     db,
+    accounts,
+    user,
+    request,
     model,
     advanceClock: (ms) => {
       offset += ms;
@@ -361,8 +415,8 @@ export async function startServer(): Promise<Harness> {
       });
     },
     createSession: async (user) => (await api(user, "POST", "/sessions")).body.id,
-    events: async (user, sessionId) => {
-      const stream = await EventStream.open(url, user, sessionId);
+    events: async (name, sessionId) => {
+      const stream = await EventStream.open(url, user(name).token, sessionId);
       streams.push(stream);
       return stream;
     },

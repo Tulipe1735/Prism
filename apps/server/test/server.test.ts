@@ -5,7 +5,9 @@
 import { beforeAll } from "vitest";
 import { database } from "./harness.ts";
 import "./agent.suite.ts";
+import "./auth.suite.ts";
 import "./isolation.suite.ts";
+import "./m2.suite.ts";
 import "./runner-e2e.suite.ts";
 import "./runners.suite.ts";
 import "./settings.suite.ts";

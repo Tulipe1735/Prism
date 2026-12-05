@@ -49,6 +49,7 @@ describe("runners", () => {
         ...DESCRIPTION,
         online: false,
         scope: null,
+        sandbox: null,
         approvalMode: "ask",
       });
 

@@ -1,18 +1,27 @@
 import { z } from "zod";
+import { RunnerMcpView } from "./runner-mcp.ts";
 import {
   ApprovalMode,
   OutputStream,
   PermissionScope,
   RunnerDescription,
   RunnerId,
+  RunnerSandbox,
   ToolCall,
   ToolCallId,
   ToolResult,
 } from "./runner.ts";
 
 /**
- * Workbench ↔ Server. Every route needs the signed-in user's bearer token.
- * Routes (all JSON):
+ * Workbench ↔ Server. Public routes (all JSON):
+ *   POST   /auth/sign-in                    SignInRequest → AuthTokenResponse
+ *   GET    /invites/:token                  → InviteView
+ *   POST   /invites/:token                  AcceptInviteRequest → AuthTokenResponse
+ *   POST   /password-resets/:token          ResetPasswordRequest → 204
+ *
+ * All other routes need the signed-in user's bearer token.
+ *   POST   /auth/sign-out                  → 204
+ *   GET    /me                             → MeView
  *   GET    /runners                         → RunnerView[]
  *   PATCH  /runners/:id                     UpdateRunnerRequest → RunnerView
  *   DELETE /runners/:id                     revoke; the Runner disconnects at once
@@ -40,12 +49,31 @@ export const ApiError = z.object({
 });
 export type ApiError = z.infer<typeof ApiError>;
 
+export const AuthEmail = z.string().trim().toLowerCase().pipe(z.email());
+const Password = z.string().min(8).max(128);
+export const AuthLinkToken = z.string().regex(/^[\w-]{43}$/);
+
+export const SignInRequest = z.object({ email: AuthEmail, password: Password });
+export const AcceptInviteRequest = z.object({
+  name: z.string().trim().min(1),
+  password: Password,
+});
+export const ResetPasswordRequest = z.object({ password: Password });
+
+export const AuthTokenResponse = z.object({ token: z.string().min(1) });
+export const InviteView = z.object({ email: z.email() });
+export const MeView = InviteView.extend({ name: z.string() });
+
 export const RunnerView = RunnerDescription.extend({
   id: RunnerId,
   online: z.boolean(),
   /** The scope the Runner reported on its latest connection; null before the first. */
   scope: PermissionScope.nullable(),
+  /** Sandbox reported by the online Runner. Null while offline or outside root-write. */
+  sandbox: RunnerSandbox.nullish(),
   approvalMode: ApprovalMode,
+  /** Latest report on this connection. Null while offline or before discovery. */
+  mcp: RunnerMcpView.nullable(),
 });
 export type RunnerView = z.infer<typeof RunnerView>;
 
@@ -68,6 +96,9 @@ export const UpdateModelSettingsRequest = z.object({
   /** Omit to keep the stored key. */
   apiKey: z.string().min(1).optional(),
 });
+
+/** Public web pages are fetched by the Server. */
+export const WebFetchArgs = z.object({ url: z.string().url().max(8_192) });
 
 /** A tool call exactly as the model produced it; `arguments` is raw JSON text. */
 export const ModelToolCall = z.object({

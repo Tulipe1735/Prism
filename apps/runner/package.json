@@ -10,26 +10,19 @@
     "directory": "apps/runner"
   },
   "bin": {
-    "prism-runner": "dist/cli.js"
+    "prism-runner": "launcher.mjs"
   },
   "files": [
-    "dist"
+    "dist/prism-runner",
+    "dist/prism-runner.exe",
+    "launcher.mjs"
   ],
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=22"
   },
   "scripts": {
-    "build": "tsup src/cli.ts --format esm --target node22 --clean --no-splitting",
-    "dev": "node src/cli.ts",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "ws": "8.23.1",
-    "zod": "4.6.7"
-  },
-  "devDependencies": {
-    "@prism/protocol": "workspace:*",
-    "@types/ws": "8.18.2",
-    "tsup": "8.5.1"
+    "build": "node build.mjs",
+    "dev": "go -C native run .",
+    "test:native": "go -C native test ./..."
   }
 }

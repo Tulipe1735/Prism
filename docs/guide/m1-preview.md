@@ -2,20 +2,17 @@
 
 使用
 [Web M1 预览版](https://github.com/Tulipe1735/Prism/releases/tag/web-m1-preview.1)、Node.js
-22.18.0 或更新版本、pnpm 和可用的 Postgres 数据库。服务端启动时创建所需的表。
+22.18.0 或更新版本、pnpm 和可用的 Postgres 数据库。服务端启动时创建所需的表。服务端用
+`node src/main.ts` 直接运行 TypeScript，Node.js 从 22.18.0 起默认支持这种运行方式。
 
 ## 启动服务端与工作台
 
-1. 在 Clerk Dashboard 为验收用应用启用 **Invite-only**
-   并发送邀请。受邀用户通过 Clerk 的 Account
-   Portal 接受邀请。服务端和工作台使用同一 Clerk 应用的密钥。[Clerk 访问模式](https://clerk.com/docs/guides/secure/restricting-access)
-   · [Clerk 邀请流程](https://clerk.com/docs/guides/users/inviting)
+1. 准备 Postgres 数据库。从使用 Clerk 的预览版切换时，请配置一个新的空数据库。用户需重新接受邀请并连接 Runner。
 2. 把 [服务端配置示例](../../apps/server/.env.example) 复制到 `apps/server/.env`。设置
-   `DATABASE_URL`、`CLERK_SECRET_KEY` 和 `PRISM_WEB_ORIGIN`。用
-   `openssl rand -base64 32` 生成
-   `PRISM_SECRET_KEY`，重启时沿用同一值，以便解密已保存的模型密钥。
-3. 把 [工作台配置示例](../../apps/web/.env.example) 复制到
-   `apps/web/.env.local`。填写 Clerk 的公开密钥和密钥，并把
+   `DATABASE_URL` 和 `PRISM_WEB_ORIGIN`。分别运行 `openssl rand -base64 32` 生成
+   `PRISM_AUTH_SECRET` 和
+   `PRISM_SECRET_KEY`。重启时沿用这两个值，以便验证登录会话和解密已保存的模型密钥。
+3. 把 [工作台配置示例](../../apps/web/.env.example) 复制到 `apps/web/.env.local`，把
    `NEXT_PUBLIC_PRISM_SERVER_URL`
    设置为浏览器可访问的服务端地址。生产构建在构建时读取此地址。
 4. 用手机验收时，使用手机和电脑都能访问的 HTTPS 地址。将工作台的实际来源填入
@@ -30,17 +27,42 @@ pnpm --filter @prism/server exec node --env-file=.env src/main.ts
 pnpm --filter @prism/web dev
 ```
 
+## 创建邀请和密码重置链接
+
+服务端首次启动并创建表后，在使用同一数据库配置的终端执行以下命令。把生成的链接发给对应用户。
+
+```sh
+pnpm --filter @prism/server invite user@example.com
+pnpm --filter @prism/server reset-password user@example.com
+```
+
+邀请有效期为 7 天，只能用于尚未注册的邮箱。密码重置链接有效期为 24 小时，只能为已有账号创建。每个链接只能使用一次。用户打开邀请链接，填写名字和密码后进入工作台；之后在登录页用邮箱和密码登录。重置密码后，该账号已有的登录会话立即失效。
+
 ## 安装并连接验收用 Runner
+
+安装 Go 1.24 或更新版本后，在仓库根目录构建本机的 Go Runner。
+
+```sh
+pnpm --filter @tulipe1735/prism-runner build
+./apps/runner/dist/prism-runner connect --server http://localhost:8787
+```
+
+Windows PowerShell 中使用
+`./apps/runner/dist/prism-runner.exe`。直接运行二进制无需 Node.js。npm 安装包包含构建目标平台的二进制，`prism-runner`
+命令通过 Node.js 22 或更新版本启动它。
+
+### 使用已发布的 M1 预览包
 
 启动工作台后，在 Runner 面板复制连接命令，分别在 Windows PowerShell 和 WSL
 bash 中运行。预览版从 GitHub
-Release 安装 Runner。手动运行时，把示例域名换成实际服务端地址。
+Release 安装 Runner。发布包搭配对应版本的服务端使用。从当前源码启动服务端时，使用同一源码构建 Runner。手动运行时，把示例域名换成实际服务端地址。
 
 ```sh
 npm exec --yes --package=https://github.com/Tulipe1735/Prism/releases/download/web-m1-preview.1/tulipe1735-prism-runner-0.1.0.tgz -- prism-runner connect --server https://server.example.com
 ```
 
-在各自的终端选择根目录和档位，再在工作台确认两个设备码。保持两个终端运行。Runner 直接在本机执行命令，命令没有操作系统沙箱。根目录约束文件工具和命令的初始工作目录，高风险命令判定只是防误操作的护栏。使用专门的测试目录和测试文件。
+在各自的终端选择根目录和档位，再在工作台确认两个设备码。保持两个终端运行。Runner 在本机执行命令。当前源码构建的 Runner 在支持沙箱的 WSL 上限制「根目录内可写」档位的命令写入，读取仍可访问根目录外。Windows 和旧 M1 预览包没有命令沙箱。审批和高风险判定是防误操作的护栏。使用专门的测试目录和测试文件。详见
+[Runner 命令沙箱](runner-sandbox.md)。
 
 ## 核对远程执行闭环
 
@@ -54,6 +76,15 @@ npm exec --yes --package=https://github.com/Tulipe1735/Prism/releases/download/w
 6. 在手机上打开电脑发起的会话，核对历史、审批结果和工具输出，再发送一条消息继续会话。
 
 完整的验收条件见 [M1 验收标准](../rewrite-plan.md#m1远程执行闭环)。
+
+## 通过 Magpie 接入模型
+
+在 Magpie 启动网关后，打开工作台的「设置 → 使用 Magpie」。如果 Magpie 与 Prism 服务端运行在同一环境，可用默认的
+`http://127.0.0.1:3425/v1`。在「模型」填入 Magpie 提供的完整模型 ID，然后保存并发送一条测试消息。[Magpie 网关文档](https://usemagpie.ai/docs/integrate)
+
+如果网关与 Prism 服务端分开运行，填写服务端可访问的网关地址（以 `/v1`
+结尾），并用 Magpie 发放的专用网关密钥替换预设值。浏览器或 Runner 所在机器的 `localhost`
+与服务端的 `localhost` 分开。[Magpie 远程接入](https://usemagpie.ai/docs/remote)
 
 ## 会话压缩与指令文件
 

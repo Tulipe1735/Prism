@@ -75,9 +75,28 @@ describe("agent", () => {
         "read_file",
         "write_file",
         "edit_file",
+        "web_fetch",
+        "load_skill",
       ]);
       expect(request!.tools[0]!.parameters).toMatchObject({
         required: ["command", "runner"],
+      });
+    });
+
+    it("dispatches public page reads on the Server and rejects a private target", async () => {
+      h.model.script(
+        callsTool("call_private", "web_fetch", { url: "http://169.254.169.254/" }),
+        says("The page cannot be fetched."),
+      );
+      await send("Read the page.");
+      await events.idle();
+      expect(bodies(await entries())[2]).toMatchObject({
+        kind: "tool_result",
+        runnerId: null,
+        result: {
+          outcome: "error",
+          message: "web_fetch only connects to public addresses.",
+        },
       });
     });
 

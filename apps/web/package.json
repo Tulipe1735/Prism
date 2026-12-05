@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@clerk/nextjs": "7.10.11",
     "@prism/protocol": "workspace:*",
     "lucide-react": "1.59.0",
     "next": "16.4.6",

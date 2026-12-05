@@ -1,25 +1,30 @@
 # 重写计划
 
 Prism 正在从桌面工作台重写为多用户网页服务。桌面版停在 `v0.6.1`。为什么这样做见
-[ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 与
-[ADR 0002](adr/0002-skills-live-in-the-account.md)，术语见
+[ADR 0001](adr/0001-cloud-agent-loop-with-local-runners.md) 、
+[ADR 0002](adr/0002-skills-live-in-the-account.md)、
+[ADR 0003](adr/0003-native-go-runner-with-npm-launcher.md)、
+[ADR 0004](adr/0004-root-write-command-sandbox.md)、
+[ADR 0005](adr/0005-browser-through-agent-browser-mcp.md) 与
+[ADR 0006](adr/0006-self-hosted-auth-with-better-auth.md)，术语见
 [GLOSSARY.md](../GLOSSARY.md)。本文描述目标与里程碑；已实现的行为写进对应的指南或参考文档，并从这里删掉相应条目。
 
 ## 目标结构
 
-| 位置                | 内容                                        | 部署                 |
-| ------------------- | ------------------------------------------- | -------------------- |
-| `apps/web`          | Next.js（App Router）工作台，手机布局优先   | Vercel               |
-| `apps/server`       | 服务端：Agent 循环、会话、密钥、Runner 中继 | Railway，单实例      |
-| `apps/runner`       | Runner，发布为 `@tulipe1735/prism-runner`   | 用户电脑，`npx` 运行 |
-| `packages/protocol` | 服务端 ↔ Runner、服务端 ↔ 工作台的 zod 协议 | 被其余三处引用       |
+| 位置                | 内容                                           | 部署            |
+| ------------------- | ---------------------------------------------- | --------------- |
+| `apps/web`          | Next.js（App Router）工作台，手机布局优先      | Vercel          |
+| `apps/server`       | 服务端：Agent 循环、会话、密钥、Runner 中继    | Railway，单实例 |
+| `apps/runner`       | Go Runner，npm 包为 `@tulipe1735/prism-runner` | 用户电脑        |
+| `packages/protocol` | 服务端 ↔ Runner、服务端 ↔ 工作台的 zod 协议    | 被其余三处引用  |
 
 - 工作台直接以 HTTP + SSE 连接服务端，不经 Next.js API 路由转发。
 - 服务端与 Runner 之间使用 WebSocket；Runner 主动出站连接。
 - 存储只有 Postgres；Runner 连接保存在服务端进程内存中，不引入 Redis，不水平扩展。
-- 登录使用 Clerk，第一版只开放邀请注册。
+- 登录使用服务端自托管的 Better
+  Auth：邮箱和密码登录，只能凭服务端命令行生成的邀请链接注册。
 
-## 删除与找回
+## 删除
 
 M1 第一步一次性删除旧产品，不保留兼容层：
 
@@ -28,13 +33,6 @@ M1 第一步一次性删除旧产品，不保留兼容层：
   中指向它们的说明
 - `opencode.json`、`tsup.config.ts`，以及只服务旧产品的依赖：electron 相关、cordis、playwright、node-pty、xterm、chrome-remote-interface、@clerk/electron
 - 旧 npm 包 `@tulipe1735/prism` 在 M1 正式验收后标记为 deprecated
-
-以下内容在需要时从 `v0.6.1` 找回参考，而不是现在保留：
-
-| 内容                           | 旧位置                                | 何时需要 |
-| ------------------------------ | ------------------------------------- | -------- |
-| 网页抓取与正文提取             | `src/web/`                            | M2       |
-| 浏览器观察、目标引用、输入回执 | `src/browser/`、`src/kernel/browser/` | M6       |
 
 ## Runner
 
@@ -58,7 +56,8 @@ M1 第一步一次性删除旧产品，不保留兼容层：
 | 完全访问     | 不限                       | 不审批                                           |
 
 高风险命令由 Runner 判定：递归删除或移动（`rm -r`、`Remove-Item -Recurse`、覆盖式
-`mv`）、提权（`sudo`、`runas`）、安装或卸载系统软件包、命令中写出根目录以外的路径。git 操作与无法解析的命令不计入。判定命中时请求审批，不直接拒绝。文档必须写明：命令没有沙箱，这套判定是防误操作的护栏，不是安全边界。
+`mv`）、提权（`sudo`、`runas`）、安装或卸载系统软件包、命令中写出根目录以外的路径。git 操作与无法解析的命令不计入。判定命中时请求审批，不直接拒绝。这套判定是防误操作的护栏。命令的操作系统写入约束见
+[Runner 命令沙箱](guide/runner-sandbox.md)。
 
 ## 服务端
 
@@ -73,7 +72,7 @@ M1 第一步一次性删除旧产品，不保留兼容层：
 
 GitHub 预发布提供实机验收用的源码和 Runner 安装包。M1 的完整验收条件如下：
 
-1. 受邀用户在手机 Safari 与电脑 Chrome 上用 Clerk 登录。
+1. 受邀用户在手机 Safari 与电脑 Chrome 上凭邀请链接注册，并用邮箱和密码登录。
 2. 填写 OpenAI 兼容的 Base URL、key、模型名；key 加密保存，接口不返回明文。
 3. 从工作台复制 Runner 安装和连接命令；设备码绑定；本地交互式设定根目录与档位；Windows（PowerShell）与 WSL（bash）各一个 Runner 显示在线。
 4. 会话中说“看看 WSL 里 prism 仓库最近的提交”：Agent 带 `runner` 调用
@@ -86,32 +85,47 @@ GitHub 预发布提供实机验收用的源码和 Runner 安装包。M1 的完�
 
 ### M2：jyywiki → Notion
 
-- 服务端
-  `web_fetch`：拒绝私有网段与元数据地址（`127/8`、`10/8`、`172.16/12`、`192.168/16`、`169.254/16`、IPv6 内网），每次重定向后重新校验，限制大小与超时。本机网页交给 Runner 上的
-  `curl`。
-- 入口：聊天中粘贴网址，或 `/new?url=<页面>`；桌面提供书签小工具。
-- Skills 面板：安装、启用/停用、删除。GitHub 安装支持
-  `owner/repo`、仓库链接与子目录链接；服务端下载对应 commit 的 tarball，在范围内找出所有
-  `SKILL.md`，每个所在目录是一个 skill，多个时让用户勾选；校验 frontmatter 的 `name` 与
-  `description`、单个 skill 不超过 5 MB、不收二进制可执行文件；记录来源、路径、commit
-  SHA 与内容哈希，只有用户点更新才重新拉取；只支持公开仓库。带脚本的 skill 首次使用时同步到 Runner 的
-  `~/.prism-runner/skills/<name>@<sha>/`。
-- 远程 MCP 配置在账号中：支持 MCP 规范的 OAuth（含动态客户端注册，服务端作为客户端，令牌加密保存并自动刷新）与固定 Bearer
-  Token；用 Notion 官方 MCP 验证。
-- 验收：在 jyywiki 页面点书签小工具，新会话读取页面，按笔记 skill 整理，经 Notion
-  MCP 写入并核对结果。
+实现见[网页读取与 Notion 工作流](guide/web-fetch.md)。
+
+待实机验收：在 jyywiki 页面点书签小工具，新会话读取页面，按笔记 skill 整理，经 Notion
+MCP 写入并核对结果。
 
 ### M3：Runner 本地 MCP
 
-stdio MCP（包括自写的 Python MCP）配置在
-`~/.prism-runner/mcp.json`，由 Runner 启动；连接时上报工具列表，调用经 Runner 转发。
+实现见 [Runner 本地 MCP](guide/runner-mcp.md)。
+
+待实机验收：在 Windows PowerShell 与 WSL Runner 上启动本地 stdio
+MCP（含 Python 服务器），从工作台核对工具数量和失败状态，并在会话中分别批准、拒绝一次调用。
 
 ### M4：命令沙箱
 
-先做 WSL 与 macOS，让根目录约束覆盖命令。
+实现见 [Runner 命令沙箱](guide/runner-sandbox.md)。
+
+- 待实机验收：在 ABI
+  3 或更新的 WSL 和 macOS 上验证沙箱状态、允许的写入位置、根目录外写入拒绝、取消与超时。
+- 后续：研究屏蔽 systemd 用户总线、Docker 等本地服务套接字，限制沙箱外的间接写入。
 
 ### M5：macOS Runner
 
-### M6：浏览器能力与 Chrome 扩展
+### M6：浏览器能力
 
-浏览器观察与动作迁入 Runner；Chrome 扩展用于需要登录态才能读取的页面。
+实现见 [在 Runner 上使用浏览器](guide/runner-browser.md)。
+
+待实机验收：在 PowerShell Runner 上接管已登录的 Chrome，读取一个需要登录的页面。
+
+### M7：桌面操作
+
+Runner 操作本机桌面应用，基于
+[agent-desktop](https://github.com/vercel-labs/agent-desktop)（Apache-2.0，Rust
+CLI）。它读取操作系统的无障碍树，而不是截图：macOS 用 AX API，Windows 用 UI
+Automation，Linux 用 AT-SPI。用法与 agent-browser 相同：读快照、对引用执行动作、再读一次核对。默认只走无障碍接口，不移动鼠标、不抢焦点；`--headed`
+才允许真实的键鼠输入。它同样提供 `agent-desktop mcp`。
+
+开工前用 ADR 定下：
+
+- 权限：桌面操作不受根目录约束，现有档位管不住。需要决定哪个档位允许它、`--headed`
+  是否单独审批。它的 MCP 工具没有
+  `readOnlyHint`，按 M3 规则在自动执行模式下每次调用都要审批。
+- 平台：macOS 13+（用户需授予「辅助功能」权限）、Windows 10 1809+、Ubuntu 24.04+。WSL
+  Runner 操作不到 Windows 桌面，Windows 桌面由 PowerShell Runner 负责。
+- 隐私：快照、剪贴板和截图可能含桌面上的私人内容，会发送到服务端和模型。

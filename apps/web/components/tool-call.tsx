@@ -1,13 +1,14 @@
 import type { ModelToolCall, ToolName } from "@prism/protocol";
 import type { LucideIcon } from "lucide-react";
 import type { OutputChunk, ToolCallPhase } from "../lib/session-state.ts";
-import { ToolCall } from "@prism/protocol";
+import { McpCallArgs, ToolCall } from "@prism/protocol";
 import {
   FilePen,
   FilePlus,
   FileText,
   Folder,
   LoaderCircle,
+  Plug,
   Server,
   Terminal,
   Wrench,
@@ -21,21 +22,37 @@ const toolIcon: Record<ToolName, LucideIcon> = {
   read_file: FileText,
   write_file: FilePlus,
   edit_file: FilePen,
+  mcp_call: Plug,
 };
 
-const fileVerb: Record<Exclude<ToolName, "run_command">, string> = {
+const fileVerb: Record<Exclude<ToolName, "run_command" | "mcp_call">, string> = {
   read_file: "读取",
   write_file: "写入",
   edit_file: "编辑",
 };
 
-/** What the call does: the command, or the verb and the path. */
+/** What the call does: the command, the MCP tool and its arguments, or the verb and the path. */
 export function CallTarget({ call }: { call: ToolCall }) {
   if (call.tool === "run_command") {
     return (
       <code className="font-mono break-all whitespace-pre-wrap">
         {call.args.command}
       </code>
+    );
+  }
+  if (call.tool === "mcp_call") {
+    const args = JSON.stringify(call.args.arguments, null, 2);
+    return (
+      <>
+        <code className="font-mono break-all">
+          {call.args.server} · {call.args.name}
+        </code>
+        {args !== "{}" && (
+          <pre className="mt-1 max-h-40 overflow-y-auto rounded-md bg-surface px-2 py-1 font-mono text-xs break-all whitespace-pre-wrap">
+            {args}
+          </pre>
+        )}
+      </>
     );
   }
   return (
@@ -91,11 +108,20 @@ export function parseModelCall(call: ModelToolCall): {
   } catch {
     args = undefined;
   }
-  const parsed = ToolCall.safeParse({ tool: call.name, args });
-  return {
-    call: parsed.success ? parsed.data : null,
-    runner: RunnerArgument.parse(args).runner,
-  };
+  const runner = RunnerArgument.parse(args).runner;
+  return { call: toRunnerCall(call.name, args), runner };
+}
+
+/** The model names a local MCP server as `connection`; the Runner wire calls it `server`. */
+function toRunnerCall(name: string, args: unknown): ToolCall | null {
+  if (name === "mcp_call") {
+    const mcp = McpCallArgs.safeParse(args);
+    if (!mcp.success || !mcp.data.runner) return null;
+    const { connection, arguments: toolArguments = {}, ...rest } = mcp.data;
+    args = { ...rest, server: connection, arguments: toolArguments };
+  }
+  const parsed = ToolCall.safeParse({ tool: name, args });
+  return parsed.success ? parsed.data : null;
 }
 
 export function ToolCallView({

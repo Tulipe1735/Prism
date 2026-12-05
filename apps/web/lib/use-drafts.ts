@@ -38,3 +38,15 @@ export function useDrafts(): [
 
   return [drafts, setDraft];
 }
+
+/** Drops every stored draft, so the next account on this tab starts empty. */
+export function clearDrafts(): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith(PREFIX)) sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Storage blocked: drafts lived only in memory.
+  }
+}

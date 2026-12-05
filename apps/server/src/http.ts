@@ -68,8 +68,8 @@ export async function readJson<T>(
 }
 
 /**
- * Serves the workbench API. Public routes (the Runner's device flow) run without a
- * user; every other route requires `authenticate` to resolve one.
+ * Serves the workbench API. Public routes serve account entry and the Runner's device flow.
+ * Every other route requires `authenticate` to resolve a user.
  */
 export function createRequestListener(options: {
   webOrigin: string;

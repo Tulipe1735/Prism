@@ -4,6 +4,28 @@ export interface Db {
 }
 
 const SCHEMA = [
+  `create table if not exists mcp_connections (
+    id text primary key,
+    user_id text not null,
+    name text not null,
+    url text not null,
+    auth text not null,
+    connected boolean not null default false,
+    sealed_state text not null,
+    oauth_state_hash text unique,
+    oauth_expires_at timestamptz
+  )`,
+  `create table if not exists skills (
+    id text primary key,
+    user_id text not null,
+    name text not null,
+    description text not null,
+    enabled boolean not null default true,
+    source jsonb not null,
+    content_hash text not null,
+    files jsonb not null,
+    unique (user_id, name)
+  )`,
   `create table if not exists runners (
     id text primary key,
     user_id text not null,

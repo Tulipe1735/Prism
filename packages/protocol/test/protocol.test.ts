@@ -43,7 +43,12 @@ describe("RunnerFrame", () => {
     const frame = RunnerFrame.parse({
       type: "hello",
       version: "0.1.0",
-      scope: { root: "/home/me/work", level: "root-write" },
+      scope: {
+        root: "/home/me/work",
+        level: "root-write",
+        writableDirs: ["/home/me/work", "/tmp"],
+        sandbox: { status: "active", kind: "landlock" },
+      },
     });
     expect(frame.type).toBe("hello");
   });

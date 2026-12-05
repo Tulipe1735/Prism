@@ -1,6 +1,5 @@
 import type { SessionId, SessionSummary } from "@prism/protocol";
-import { UserButton } from "@clerk/nextjs";
-import { Plus, Settings } from "lucide-react";
+import { LogOut, Plus, Settings } from "lucide-react";
 
 const updatedAt = new Intl.DateTimeFormat("zh-CN", {
   month: "numeric",
@@ -16,6 +15,8 @@ export function SessionList({
   onSelect,
   onNew,
   onSettings,
+  email,
+  onSignOut,
 }: {
   sessions: SessionSummary[] | null;
   error: string | null;
@@ -23,6 +24,8 @@ export function SessionList({
   onSelect: (id: SessionId) => void;
   onNew: () => void;
   onSettings: () => void;
+  email: string | null;
+  onSignOut: () => void;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -67,12 +70,21 @@ export function SessionList({
           ))}
         </ul>
       </nav>
-      <div className="flex h-14 shrink-0 items-center justify-between border-t border-border px-3">
-        <UserButton />
+      <div className="flex h-14 shrink-0 items-center gap-2 border-t border-border px-3">
+        <span className="min-w-0 flex-1 truncate text-sm text-muted">{email}</span>
+        <button
+          type="button"
+          onClick={onSignOut}
+          aria-label="退出登录"
+          title="退出登录"
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-surface"
+        >
+          <LogOut className="size-4" aria-hidden />
+        </button>
         <button
           type="button"
           onClick={onSettings}
-          className="flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm hover:bg-surface"
+          className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm hover:bg-surface"
         >
           <Settings className="size-4" aria-hidden />
           设置

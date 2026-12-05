@@ -1,7 +1,7 @@
 import type { UserId } from "./auth.ts";
 import type { Db } from "./db.ts";
 import type { RequestContext, Route, UserContext } from "./http.ts";
-import type { Relay } from "./relay.ts";
+import type { Relay, ReportedScope } from "./relay.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import {
   type ApprovalMode,
@@ -11,7 +11,7 @@ import {
   DeviceTokenRequest,
   type DeviceTokenResponse,
   type Environment,
-  type PermissionScope,
+  PermissionScope,
   RunnerId,
   type RunnerView,
   type Shell,
@@ -93,14 +93,25 @@ export class Runners {
   }
 
   #view(row: RunnerRow): RunnerView {
+    const mcp = this.#relay.mcpReport(row.id);
+    const reported = this.#relay.reportedScope(row.id);
+    const scope = reported === null ? row.scope : PermissionScope.parse(reported);
     return {
       id: row.id,
       name: row.name,
       environment: row.environment,
       shell: row.shell,
-      online: this.#relay.isOnline(row.id),
-      scope: row.scope,
+      online: reported !== null,
+      scope,
+      sandbox: reported?.sandbox ?? null,
       approvalMode: row.approval_mode,
+      mcp: mcp && {
+        error: mcp.error,
+        servers: mcp.servers.map(({ tools, ...server }) => ({
+          ...server,
+          toolCount: tools.length,
+        })),
+      },
     };
   }
 }
@@ -118,8 +129,9 @@ export async function identifyRunner(db: Db, token: string): Promise<RunnerId | 
 export async function saveRunnerScope(
   db: Db,
   runnerId: RunnerId,
-  scope: PermissionScope,
+  reported: ReportedScope,
 ): Promise<ApprovalMode | null> {
+  const scope = PermissionScope.parse(reported);
   const { rows } = await db.query<{ approval_mode: ApprovalMode }>(
     `update runners set scope = $2::jsonb
      where id = $1 and revoked_at is null returning approval_mode`,

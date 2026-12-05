@@ -1,8 +1,12 @@
 import { z } from "zod";
+import { RunnerMcpCallArgs, RunnerMcpReport, RunnerMcpResult } from "./runner-mcp.ts";
+import { CachedSkill, SkillName } from "./skills.ts";
 
 /** Ids cross every boundary as strings; the brand keeps them from mixing. */
 export const RunnerId = z.string().min(1).brand<"RunnerId">();
 export type RunnerId = z.infer<typeof RunnerId>;
+
+export const LoadSkillArgs = z.object({ name: SkillName, runner: RunnerId.optional() });
 
 export const ToolCallId = z.string().min(1).brand<"ToolCallId">();
 export type ToolCallId = z.infer<typeof ToolCallId>;
@@ -11,7 +15,7 @@ export type ToolCallId = z.infer<typeof ToolCallId>;
 export const PermissionLevel = z.enum(["read-only", "root-write", "full-access"]);
 export type PermissionLevel = z.infer<typeof PermissionLevel>;
 
-/** How commands are approved under `root-write`. The Server may switch it. */
+/** How commands and local MCP calls are approved under `root-write`. */
 export const ApprovalMode = z.enum(["ask", "auto"]);
 export type ApprovalMode = z.infer<typeof ApprovalMode>;
 
@@ -29,10 +33,23 @@ export const RunnerDescription = z.object({
 });
 export type RunnerDescription = z.infer<typeof RunnerDescription>;
 
+/** Whether root-write command execution is confined by the OS. */
+export const RunnerSandbox = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("active"),
+    kind: z.enum(["landlock", "seatbelt"]),
+    writableFiles: z.array(z.string().min(1)).optional(),
+  }),
+  z.object({ status: z.literal("unavailable"), reason: z.string().min(1) }),
+]);
+export type RunnerSandbox = z.infer<typeof RunnerSandbox>;
+
 /** The Runner's local permission scope, reported on every connection. */
 export const PermissionScope = z.object({
   root: z.string().min(1),
   level: PermissionLevel,
+  /** Effective directory allowlist for an active command sandbox. */
+  writableDirs: z.array(z.string().min(1)).optional(),
 });
 export type PermissionScope = z.infer<typeof PermissionScope>;
 
@@ -70,6 +87,7 @@ export const ToolCall = z.discriminatedUnion("tool", [
   z.object({ tool: z.literal("read_file"), args: ReadFileArgs }),
   z.object({ tool: z.literal("write_file"), args: WriteFileArgs }),
   z.object({ tool: z.literal("edit_file"), args: EditFileArgs }),
+  z.object({ tool: z.literal("mcp_call"), args: RunnerMcpCallArgs }),
 ]);
 export type ToolCall = z.infer<typeof ToolCall>;
 export type ToolName = ToolCall["tool"];
@@ -87,7 +105,7 @@ export type InstructionFile = z.infer<typeof InstructionFile>;
  * - `denied`: the Runner's permission scope forbids it; approval cannot lift it.
  * - `refused`: the user rejected the approval.
  * - `error`: the tool failed (missing file, unmatched edit, spawn failure).
- * - `cancelled` / `timeout`: the command was stopped; `text` holds output so far.
+ * - `cancelled` / `timeout`: execution stopped; `text` holds output so far.
  * - `unavailable`: the Server could not reach the Runner (offline, unknown, revoked).
  * - `instructions`: the Runner deferred execution to return applicable AGENTS.md files.
  */
@@ -96,10 +114,15 @@ export const ToolResult = z.discriminatedUnion("outcome", [
     outcome: z.literal("ok"),
     text: z.string(),
     exitCode: z.number().int().optional(),
+    mcp: RunnerMcpResult.optional(),
   }),
   z.object({ outcome: z.literal("denied"), reason: z.string() }),
   z.object({ outcome: z.literal("refused") }),
-  z.object({ outcome: z.literal("error"), message: z.string() }),
+  z.object({
+    outcome: z.literal("error"),
+    message: z.string(),
+    mcp: RunnerMcpResult.optional(),
+  }),
   z.object({ outcome: z.literal("cancelled"), text: z.string() }),
   z.object({ outcome: z.literal("timeout"), text: z.string() }),
   z.object({ outcome: z.literal("unavailable"), message: z.string() }),
@@ -115,6 +138,7 @@ export type OutputStream = z.infer<typeof OutputStream>;
 
 /** Frames the Server sends over the Runner's WebSocket. */
 export const ServerFrame = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("cache_skill"), id: ToolCallId, skill: CachedSkill }),
   z.object({
     type: z.literal("call"),
     id: ToolCallId,
@@ -133,8 +157,9 @@ export const RunnerFrame = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("hello"),
     version: z.string().min(1),
-    scope: PermissionScope,
+    scope: PermissionScope.extend({ sandbox: RunnerSandbox.nullable() }),
   }),
+  RunnerMcpReport.extend({ type: z.literal("mcp_servers") }),
   z.object({
     type: z.literal("approval_required"),
     id: ToolCallId,
