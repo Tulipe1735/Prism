@@ -282,6 +282,13 @@ describe("RunnersPanel", () => {
       />,
     );
 
+  it("says where commands are sandboxed when adding a Runner", () => {
+    const text = panel(runner(null));
+
+    expect(text).toContain("「根目录内可写」档位限制命令能写入的位置");
+    expect(text).toContain("Windows 上没有命令沙箱");
+  });
+
   it("lists local MCP servers with tool counts and shows failures", () => {
     const text = panel(
       runner({

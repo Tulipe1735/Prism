@@ -299,7 +299,9 @@ function AddRunner({ serverUrl }: { serverUrl: string }) {
         </button>
       </div>
       <p className="mt-2 text-xs text-muted">
-        命令直接在你的电脑上运行，没有沙箱；高风险命令审批只是防误操作的护栏，不是安全边界。
+        命令在你的电脑上运行。Linux、WSL 和 macOS
+        上，「根目录内可写」档位限制命令能写入的位置；Windows
+        上没有命令沙箱。高风险命令审批只是防误操作的护栏。
       </p>
     </section>
   );
