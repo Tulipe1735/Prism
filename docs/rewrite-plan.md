@@ -116,11 +116,13 @@ MCP（含 Python 服务器），从工作台核对工具数量和失败状态，
 
 ### M7：桌面操作
 
-实现见 [在 Runner 上操作桌面应用](guide/runner-desktop.md)。
+实现见 [在 Runner 上操作桌面](guide/runner-desktop.md)。
 
 待实机验收：
 
-- 在 Windows PowerShell Runner 上，工作台显示 `desktop`
-  和 75 个工具。会话中让 Agent 打开记事本、写入一行文字并读快照核对；根目录内可写档位下每次调用都弹出审批，拒绝一次后 Agent 收到拒绝。
+- 在 PowerShell Runner 上按指南配置 agent-desktop，工作台显示 `desktop`
+  和 31 个工具；不写 `tools` 时显示连接失败。会话中让 Agent 用 `desktop_launch`
+  打开记事本、写入一行文字并读快照核对；根目录内可写档位下每次调用都弹出审批，拒绝一次后 Agent 收到拒绝。
 - 停止 Runner 后，`desktop_launch` 打开的记事本仍在运行。
-- macOS 13+ 的验收待 M5 的 macOS Runner 完成后进行。
+- 在 macOS 13+ 和 Ubuntu 24.04+ 上核对授权提示与快照。macOS 的验收待 M5 的 macOS
+  Runner 完成后进行。

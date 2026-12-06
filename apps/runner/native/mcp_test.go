@@ -20,20 +20,26 @@ func TestReadMcpConfig(t *testing.T) {
 		`{"mcpServers":null}`,
 		`{"mcpServers":{"bad":{"command":"","env":{"TOKEN":"secret-value"}}}}`,
 		`{"mcpServers":{"bad":{"command":"some-command","args":"not an array"}}}`,
+		`{"mcpServers":{"bad":{"command":"some-command","tools":"desktop_snapshot"}}}`,
+		`{"mcpServers":{"bad":{"command":"some-command","tools":[""]}}}`,
+		`{"mcpServers":{"bad":{"command":"some-command","tools":["` + strings.Repeat("t\",\"", 64) + `t"]}}}`,
 	} {
 		writeText(t, filename, invalid)
 		if config, err := readMcpConfig(filename); config != nil || err == nil || strings.Contains(err.Error(), "secret-value") {
 			t.Fatalf("invalid config returned %v, %v", config, err)
 		}
 	}
-	writeText(t, filename, `{"mcpServers":{"notes":{"command":"python","args":["notes.py"],"env":{"LABEL":"notes"}}}}`)
+	writeText(t, filename, `{"mcpServers":{"notes":{"command":"python","args":["notes.py"],"env":{"LABEL":"notes"}},"desktop":{"command":"agent-desktop","args":["mcp"],"tools":["desktop_snapshot"]}}}`)
 	config, err := readMcpConfig(filename)
 	if err != nil {
 		t.Fatal(err)
 	}
 	notes := config["notes"]
-	if notes.Command != "python" || len(notes.Args) != 1 || notes.Args[0] != "notes.py" || notes.Env["LABEL"] != "notes" {
+	if notes.Command != "python" || len(notes.Args) != 1 || notes.Args[0] != "notes.py" || notes.Env["LABEL"] != "notes" || notes.Tools != nil {
 		t.Fatalf("unexpected config: %v", notes)
+	}
+	if desktop := config["desktop"]; len(desktop.Tools) != 1 || desktop.Tools[0] != "desktop_snapshot" {
+		t.Fatalf("unexpected tools: %v", desktop.Tools)
 	}
 }
 

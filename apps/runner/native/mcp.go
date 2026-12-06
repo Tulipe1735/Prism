@@ -21,7 +21,7 @@ const (
 	mcpStartupTimeout = 15 * time.Second
 	mcpConfigLimit    = 1 << 20
 	mcpServerLimit    = 16
-	mcpToolLimit      = 128
+	mcpToolLimit      = 64
 	mcpReportLimit    = 131072
 )
 
@@ -29,6 +29,7 @@ type mcpCommand struct {
 	Command string
 	Args    []string
 	Env     map[string]string
+	Tools   []string
 }
 
 func readMcpConfig(filename string) (map[string]mcpCommand, error) {
@@ -56,6 +57,11 @@ func readMcpConfig(filename string) (map[string]mcpCommand, error) {
 	for name, server := range cfg.Servers {
 		if strings.TrimSpace(name) == "" || len(name) > 128 || strings.TrimSpace(server.Command) == "" {
 			return nil, errors.New("Each mcp.json entry needs a name of at most 128 bytes and a command.")
+		}
+		if len(server.Tools) > mcpToolLimit || slices.ContainsFunc(server.Tools, func(tool string) bool {
+			return tool == "" || len(tool) > 256
+		}) {
+			return nil, errors.New("tools in mcp.json must list at most 64 tool names.")
 		}
 	}
 	return cfg.Servers, nil
@@ -183,7 +189,7 @@ func (m *localMcp) serve(ctx context.Context, root, name string, command mcpComm
 		return
 	}
 	defer session.Close()
-	tools, err := discoverMcpTools(startup, session)
+	tools, err := discoverMcpTools(startup, session, command.Tools)
 	stopOnStartupTimeout()
 	cancel()
 	if err != nil {
@@ -206,37 +212,44 @@ func (m *localMcp) serve(ctx context.Context, root, name string, command mcpComm
 	fail("The MCP process disconnected.")
 }
 
-func discoverMcpTools(ctx context.Context, session *mcp.ClientSession) ([]mcpTool, error) {
+func discoverMcpTools(ctx context.Context, session *mcp.ClientSession, allowed []string) ([]mcpTool, error) {
 	tools := []mcpTool{}
-	if session.InitializeResult().Capabilities.Tools == nil {
-		return tools, nil
-	}
 	names := make(map[string]bool)
-	for tool, err := range session.Tools(ctx, nil) {
-		if err != nil {
-			return nil, errors.New("Could not list MCP tools.")
+	if session.InitializeResult().Capabilities.Tools != nil {
+		for tool, err := range session.Tools(ctx, nil) {
+			if err != nil {
+				return nil, errors.New("Could not list MCP tools.")
+			}
+			if tool != nil && allowed != nil && !slices.Contains(allowed, tool.Name) {
+				continue
+			}
+			if len(tools) == mcpToolLimit {
+				return nil, errors.New("The MCP server advertises more than 64 tools; list the ones to use in tools in mcp.json.")
+			}
+			if tool == nil || len(tool.Name) == 0 || len(tool.Name) > 256 || names[tool.Name] {
+				return nil, errors.New("The MCP server advertises an invalid or duplicate tool name.")
+			}
+			schema, err := json.Marshal(tool.InputSchema)
+			if err != nil || len(schema) == 0 || schema[0] != '{' {
+				return nil, errors.New("An MCP tool has an invalid input schema.")
+			}
+			annotations := tool.Annotations
+			if annotations != nil {
+				trimmed := *annotations
+				trimmed.Title = trimMcpText(trimmed.Title, 256)
+				annotations = &trimmed
+			}
+			names[tool.Name] = true
+			tools = append(tools, mcpTool{
+				Name: tool.Name, Description: trimMcpText(tool.Description, 4096),
+				InputSchema: schema, Annotations: annotations,
+			})
 		}
-		if len(tools) == mcpToolLimit {
-			return nil, fmt.Errorf("The MCP server advertises more than %d tools.", mcpToolLimit)
+	}
+	for _, name := range allowed {
+		if !names[name] {
+			return nil, fmt.Errorf("mcp.json lists tool %q, which the MCP server does not advertise.", name)
 		}
-		if tool == nil || len(tool.Name) == 0 || len(tool.Name) > 256 || names[tool.Name] {
-			return nil, errors.New("The MCP server advertises an invalid or duplicate tool name.")
-		}
-		schema, err := json.Marshal(tool.InputSchema)
-		if err != nil || len(schema) == 0 || schema[0] != '{' {
-			return nil, errors.New("An MCP tool has an invalid input schema.")
-		}
-		annotations := tool.Annotations
-		if annotations != nil {
-			trimmed := *annotations
-			trimmed.Title = trimMcpText(trimmed.Title, 256)
-			annotations = &trimmed
-		}
-		names[tool.Name] = true
-		tools = append(tools, mcpTool{
-			Name: tool.Name, Description: trimMcpText(tool.Description, 4096),
-			InputSchema: schema, Annotations: annotations,
-		})
 	}
 	return tools, nil
 }

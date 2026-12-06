@@ -1,49 +1,66 @@
-# 桌面操作通过 agent-desktop 作为 Runner 本地 MCP 服务器接入
+# 桌面操作通过 agent-desktop 作为 Runner 本地 MCP 服务器接入，工具由本机清单限定
 
 Runner 不内置桌面工具。用户在 `~/.prism-runner/mcp.json` 中把
 [agent-desktop](https://github.com/vercel-labs/agent-desktop) 配置为本地 stdio
-MCP 服务器（`agent-desktop mcp`），桌面调用沿用 M3 的
-`mcp_call`、审批规则和工作台显示，与
-[ADR 0005](0005-browser-through-agent-browser-mcp.md)
-接入浏览器的方式相同。Runner 每台 MCP 服务器的工具上限从 64 提高到 128。
+MCP 服务器（`agent-desktop mcp`），并在同一项中用 `tools`
+字段列出 Agent 可用的工具。Runner 只报告和调用清单内的工具。桌面调用沿用 M3 的
+`mcp_call`、审批规则和工作台显示，不为桌面另设档位或审批类别。真实键鼠输入（`--headed`）只能写在本机配置的
+`args` 中。
 
-原型在 Linux 上用 Runner 自己的发现、报告和结果代码连接 agent-desktop 1.4.0：
+原型使用 agent-desktop 1.4.0：
 
 - `agent-desktop mcp`
-  把每个命令注册为一个工具，共 75 个，没有参数或环境变量可以筛选。旧上限 64 会让服务器显示为连接失败。工具列表报告为 42,674 字节，低于 131,072 字节的报告上限。
-- 75 个工具都不带 `readOnlyHint`，包括 `desktop_snapshot`、`desktop_find` 和
-  `desktop_get`。
-- `--headed`、`--session` 和 `--trace` 只能写在 `mcp`
-  命令行上，作用于每次调用。没有工具参数能开启真实键鼠输入。
-- `desktop_launch` 启动的进程有自己的进程组，父进程是 PID
+  提供 75 个工具，全部不带 annotations，超过 Runner 每台服务器 64 个的上限，agent-desktop 也没有筛选工具的参数。不加清单时服务器显示为连接失败。
+- 在 Windows 11 上由 PowerShell 启动时无需额外授权。读取计算器快照得到 39 个引用、9.5
+  KB；按引用依次点击 1、+、2、= 后再读，显示为 3。点击通过 UI
+  Automation 的语义接口执行，不移动鼠标。
+- 在 Linux 上，Runner 的本地 MCP 代码按 25 个工具的清单连接 agent-desktop 后服务器就绪。`desktop_status`
+  与 `desktop_skills_get` 往返成功，后者 33
+  KB，在 Runner 每次 50,000 字节的输出上限之内。未列入清单的 `desktop_launch`
+  在完全访问档位下也被 Runner 拒绝。
+- 工具参数中没有 `headed`。在 `desktop_batch` 的命令参数里加 `headed` 会被拒绝。
+- `desktop_launch` 按模型给出的参数启动任意可执行文件：原型用它运行 `touch`
+  写出了文件。`desktop_batch` 能执行任意 agent-desktop 命令，包括
+  `launch`、`clipboard-get` 和 `screenshot`，不受工具清单约束。
+- 在 Linux 上，`desktop_launch` 启动的进程有自己的进程组，父进程是 PID
   1。Runner 结束 MCP 进程组时，这些应用继续运行。
-- `desktop_status` 经 Runner 调用返回 `ok`。没有图形会话时，`desktop_snapshot` 返回
-  `WINDOW_NOT_FOUND`，剪贴板返回 `PLATFORM_NOT_SUPPORTED`。
+- 原型在指定 Xvfb 虚拟显示器的 Linux 环境中运行时，`clipboard-get`
+  读到了用户正在使用的剪贴板，`screenshot`
+  返回 2560×1600 的图像，而不是虚拟显示器的 1280×800。原因未查明。
 
 其他方案：
 
-- 在 `mcp.json` 中加入按服务器的工具白名单：能去掉
-  `desktop_sandbox_*`、`desktop_trace_*`
-  和剪贴板等工具，但要新增配置格式、校验和文档。根目录内可写档位已经逐次审批每个桌面调用，白名单暂时只减少模型看到的工具名。
-- 在 `mcp.json`
-  中由本机用户标记只读工具，让快照在自动执行模式下直接运行：权限仍由本机决定，符合信任边界，但要扩展配置和 Runner 的审批判定。先在实机验收中确认逐次审批的负担，再决定是否需要。
-- 为桌面操作新增档位或单独的工作台开关：档位只能在 Runner 本地设定，现有三档已经覆盖“拒绝、逐次审批、不审批”三种结果，新增档位不改变结果。
-- 在 Go 中直接调用 UI
-  Automation、AX 和 AT-SPI：需要为三个平台分别实现元素引用、无界面动作和核对，agent-desktop 已提供这些能力并持续维护。
+- 把 Runner 的工具上限调到 75 以上：要同时改协议、服务端和 Runner，并把启动程序、沙箱、剪贴板和截图工具全部交给模型；agent-desktop 之后的版本还会增减工具。
+- 通过 `run_command` 调用 agent-desktop CLI：`agent-desktop click`
+  不属于高风险命令，在自动执行模式下会不经审批直接运行。
+- Runner 识别 agent-desktop 并检查它的参数，例如拆开
+  `desktop_batch`：Runner 要理解某一个 MCP 服务器的命令格式，agent-desktop 升级后就会失效。
 
 ## 后果
 
-- 权限沿用 M3：只读档位拒绝桌面调用；根目录内可写档位在两种审批模式下都逐次审批每个桌面调用，包括快照；完全访问档位不审批。要连续操作桌面，只能用完全访问档位，此时命令也不再审批。
-- `--headed` 由本机用户写进 `mcp.json`，模型无法开启，也不单独审批。默认配置不加
-  `--headed`，agent-desktop 不移动鼠标、不抢焦点，需要真实输入的动作返回
-  `POLICY_DENIED`。
-- 桌面操作不受根目录约束，agent-desktop 不在命令沙箱内。`desktop_launch`
-  能带参数和环境变量启动任意程序，`desktop_screenshot`、`desktop_clipboard_get` 和
-  `desktop_trace_export` 能把文件写到任意路径。审批卡片显示完整参数。
-- 快照、`desktop_get`、剪贴板文字和通知内容会发送到服务端和模型，并保存在会话记录中。agent-desktop 不返回密码类控件的值，但只遮挡显示的字段可能被读出。截图作为 MCP 图片只以摘要发送，像素不离开 Runner 所在的电脑。
-- 平台：Windows 10 1809+ 由 PowerShell
-  Runner 操作，Runner 必须运行在已登录用户的交互式桌面会话中；它不能向管理员权限运行的窗口输入。macOS
-  13+ 依赖 M5 的 macOS
-  Runner，用户要为启动 Runner 的终端应用授予「辅助功能」权限，截图还需要「屏幕录制」。Linux 需要 AT-SPI 桌面会话，推荐 Ubuntu
-  24.04+。WSL Runner 操作不到 Windows 桌面。
-- 128 个工具的上限仍低于 agent-browser `--tools all` 的 161 个。
+- M7 的代码改动只有 `mcp.json` 的 `tools` 字段。它对所有本地 MCP 服务器生效；未写
+  `tools`
+  时行为不变。清单中的工具服务器没有提供时，这台服务器显示为连接失败并给出工具名，拼写错误和升级后改名不会悄悄少掉工具。
+- 权限沿用 M3：只读档位拒绝；根目录内可写档位每次调用都要审批，包括自动执行模式下的快照，因为 agent-desktop 的工具都不带
+  `readOnlyHint`，快照也读取根目录以外的内容；完全访问档位直接运行。一次「快照、点击、再快照」在根目录内可写档位下要审批三次，连续操作只能用完全访问档位。由本机把某些工具标为只读留待实际使用后再定。
+- 清单是本机用户决定哪些桌面动作存在的地方，和档位一样只能在 Runner 所在的电脑上设定。指南推荐 31 个工具，包含
+  `desktop_launch`、`desktop_batch`、剪贴板的
+  `desktop_clipboard_get`、`desktop_clipboard_set`、`desktop_clipboard_clear` 和
+  `desktop_screenshot`：Agent 可以启动程序、读写剪贴板和截屏，这些动作每次都经过审批。推荐清单不含
+  `desktop_sandbox_*`、按屏幕坐标操作鼠标的工具和通知工具。
+- 推荐清单含 `desktop_batch`，因此清单不是这台服务器的严格边界：`desktop_batch`
+  能执行任意 agent-desktop 命令，包括清单外的命令。清单只去掉这些命令的直接入口。要让清单成为严格边界，从清单中去掉
+  `desktop_batch`。
+- `--headed`
+  不单独审批：它只能写在本机配置中，模型无法通过工具参数开启。开启后点击和输入会移动真实的鼠标、抢占焦点，审批卡片不显示这一区别，因此指南默认不开启。
+- 隐私：快照包含目标窗口中的文字，列出应用和窗口会暴露其他窗口的标题，剪贴板可能含有与任务无关的内容。这些结果发送到服务端，写入会话日志并交给模型。截图作为 MCP 图片只以摘要显示；`desktop_screenshot`
+  和 `desktop_launch` 能把文件写到根目录以外的任意路径。
+- `desktop_launch` 启动的应用在 Runner 停止后继续运行。
+- agent-desktop 进程不在命令沙箱内。它把快照引用和会话状态保存在用户目录的
+  `.agent-desktop` 中，位于根目录之外。一台 Runner 上的所有会话共用同一个桌面。
+- 平台：Windows 10 1809+ 由 PowerShell Runner 操作 Windows 桌面，WSL
+  Runner 操作不到；macOS 13+ 需要用户授予「辅助功能」权限；Linux 需要 Ubuntu
+  24.04+ 与 AT-SPI。macOS 与 Ubuntu 尚未实测。
+- 复杂应用的完整快照可能超过 Runner 的输出上限而被截断。agent-desktop 建议先用骨架快照定位、再按区域读取。它的使用说明在
+  `desktop_skills_get` 中；MCP 服务器的 `instructions`
+  要求模型先读这份说明，但 Runner 不转发 `instructions`，所以由用户在会话中提示。
