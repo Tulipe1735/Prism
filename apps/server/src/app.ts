@@ -43,7 +43,7 @@ export function createApp(options: AppOptions): { server: Server; close: () => v
   const sessions = new SessionLog(db);
   const hub = new EventHub();
   const settings = new ModelSettings(db, options.secretKey);
-  const skills = new Skills(db);
+  const skills = new Skills(db, runners);
   const mcp = new RemoteMcp(db, options.secretKey, options.webOrigin);
   const agent = new Agent({
     sessions,

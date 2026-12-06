@@ -67,6 +67,10 @@ Runner 会在你的电脑上执行 Agent 发来的命令。在支持沙箱的 Li
 
 配置为本地 MCP 的浏览器不在沙箱内，接管已登录的 Chrome 后可操作所有已登录网站，见[在 Runner 上使用浏览器](docs/guide/runner-browser.md)。配置为本地 MCP 的桌面操作也不在沙箱内，能启动任意程序并读取桌面上的窗口内容，见[在 Runner 上操作桌面应用](docs/guide/runner-desktop.md)。
 
+Runner 会把发现的 CLI-Anything 命令、路径及包内 `SKILL.md`
+文本发给服务端。CLI 及其启动的上游软件沿用 `run_command`
+的审批和命令沙箱。[在 Runner 上使用 CLI-Anything](docs/guide/runner-cli-anything.md)
+
 ## 许可
 
 MIT License。

@@ -84,6 +84,11 @@ configured as a Runner-local MCP server also runs outside the sandbox, can start
 program and reads window contents on your desktop; see the
 [Runner desktop guide](docs/guide/runner-desktop.md) (Chinese).
 
+Runners send discovered CLI-Anything commands, their paths, and the text of packaged
+`SKILL.md` files to the Server. The CLIs and the upstream applications they launch
+follow the `run_command` approval rules and command sandbox. See the
+[Runner CLI-Anything guide](docs/guide/runner-cli-anything.md) (Chinese).
+
 ## License
 
 MIT License.

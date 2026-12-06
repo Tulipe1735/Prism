@@ -16,7 +16,7 @@ func TestWindowsCommandProcessTree(t *testing.T) {
 	}, runnerHeartbeat)
 	peer := server.next(t)
 	peer.receive(t, "hello", "")
-	peer.receive(t, "mcp_servers", "")
+	peer.receiveReports(t)
 	peer.send(t, wireMessage{"type": "set_approval_mode", "mode": "auto"})
 	peer.send(t, commandMessage("tree", `
 $shell = (Get-Process -Id $PID).Path

@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { RunnerCliReport } from "./runner-cli.ts";
+import { RunnerId } from "./runner-id.ts";
 import { RunnerMcpCallArgs, RunnerMcpReport, RunnerMcpResult } from "./runner-mcp.ts";
 import { CachedSkill, SkillName } from "./skills.ts";
 
-/** Ids cross every boundary as strings; the brand keeps them from mixing. */
-export const RunnerId = z.string().min(1).brand<"RunnerId">();
-export type RunnerId = z.infer<typeof RunnerId>;
+export { RunnerId } from "./runner-id.ts";
 
 export const LoadSkillArgs = z.object({ name: SkillName, runner: RunnerId.optional() });
 
@@ -160,6 +160,7 @@ export const RunnerFrame = z.discriminatedUnion("type", [
     scope: PermissionScope.extend({ sandbox: RunnerSandbox.nullable() }),
   }),
   RunnerMcpReport.extend({ type: z.literal("mcp_servers") }),
+  z.strictObject({ type: z.literal("cli_anything"), clis: RunnerCliReport }),
   z.object({
     type: z.literal("approval_required"),
     id: ToolCallId,

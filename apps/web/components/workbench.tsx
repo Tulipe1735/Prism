@@ -200,6 +200,7 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
           onRevoked={(id) =>
             runners.update((list) => (list ?? []).filter((runner) => runner.id !== id))
           }
+          onSkillImported={reloadRunners}
         />
       </Drawer>
 
@@ -217,7 +218,7 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
             </p>
           )}
           <Bookmarklet />
-          <SkillsPanel api={api} />
+          <SkillsPanel api={api} onRunnerSkillDeleted={reloadRunners} />
           <McpPanel api={api} />
         </Sheet>
       )}

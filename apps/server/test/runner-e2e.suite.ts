@@ -110,6 +110,7 @@ describe("real Runner CLI", () => {
   async function online(
     level: PermissionLevel = "root-write",
     mcpConfig?: string,
+    extraPath?: string,
   ): Promise<RunnerId> {
     if (mcpConfig !== undefined) {
       const configDir = path.join(home, ".prism-runner");
@@ -118,7 +119,14 @@ describe("real Runner CLI", () => {
     }
     output = "";
     cli = spawn(binary, ["connect", "--server", h.url, "--name", "e2e-runner"], {
-      env: { ...process.env, HOME: home, LC_ALL: "C" },
+      env: {
+        ...process.env,
+        HOME: home,
+        LC_ALL: "C",
+        PATH: extraPath
+          ? [extraPath, process.env.PATH].join(path.delimiter)
+          : process.env.PATH,
+      },
       stdio: ["pipe", "pipe", "pipe"],
     });
     cli.stdout!.on("data", (chunk) => (output += String(chunk)));
@@ -211,6 +219,96 @@ describe("real Runner CLI", () => {
       await readFile(path.join(home, ".prism-runner", "config.json"), "utf8"),
     );
     expect(config).toMatchObject({ runnerId, root, level: "root-write" });
+  });
+
+  it("discovers a CLI without running it, imports its skill, and requests pip approval", async () => {
+    const venv = path.join(root, ".venv");
+    const bin = path.join(venv, "bin");
+    const packages = path.join(venv, "lib", "python3.11", "site-packages");
+    const metadata = path.join(packages, "cli_anything_demo-1.0.dist-info");
+    const skillDir = path.join(packages, "cli_anything", "demo", "skills");
+    const cliName = "cli-anything-demo";
+    const command = path.join(bin, cliName);
+    const marker = path.join(root, "cli-marker.txt");
+    const skill =
+      "---\nname: cli-anything-demo\ndescription: Demo workflow\n---\n\nRun cli-anything-demo to verify the fixture.\n";
+    for (const directory of [bin, metadata, skillDir])
+      await mkdir(directory, { recursive: true });
+    await writeFile(
+      command,
+      `#!/bin/sh\nprintf ran > "${marker}"\nprintf 'demo output\\n'\n`,
+      {
+        mode: 0o755,
+      },
+    );
+    await writeFile(
+      path.join(metadata, "entry_points.txt"),
+      `[console_scripts]\n${cliName} = cli_anything.demo.demo_cli:main\n`,
+    );
+    await writeFile(
+      path.join(metadata, "RECORD"),
+      `../../../bin/${cliName},,\ncli_anything/demo/skills/SKILL.md,,\n`,
+    );
+    await writeFile(path.join(skillDir, "SKILL.md"), skill);
+
+    const runnerId = await online("root-write", undefined, bin);
+    const found = await until("the CLI-Anything report", async () =>
+      (await runners())
+        .find(({ id }) => id === runnerId)
+        ?.clis.find(({ name }) => name === cliName),
+    );
+    expect(found).toEqual({
+      name: cliName,
+      path: command,
+      skill: { status: "available" },
+      imported: false,
+    });
+    await expect(readFile(marker, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(
+      (
+        await h.api(
+          "alice",
+          "POST",
+          `/runners/${runnerId}/cli-anything/${cliName}/import`,
+        )
+      ).status,
+    ).toBe(201);
+    const mode = await h.api("alice", "PATCH", `/runners/${runnerId}`, {
+      approvalMode: "auto",
+    });
+    expect(mode.status).toBe(200);
+    expect(mode.body.clis).toEqual([
+      expect.objectContaining({ name: cliName, imported: true }),
+    ]);
+
+    const { id, events } = await session();
+    h.model.script(
+      callsTool("load", "load_skill", { name: cliName }),
+      callsTool("demo", "run_command", { runner: runnerId, command: cliName }),
+      callsTool("install", "run_command", {
+        runner: runnerId,
+        command: "pip install fixture-package",
+      }),
+      says("Verified the demo CLI."),
+    );
+    await send(id, "Load the CLI skill and verify the demo.");
+    expect(await toolResult(events)).toEqual({ outcome: "ok", text: skill });
+    expect(h.model.requests[0]?.messages[0]?.content).toContain(
+      `"name":"${cliName}","imported":true`,
+    );
+    expect(await toolResult(events)).toMatchObject({
+      outcome: "ok",
+      text: "demo output\n",
+      exitCode: 0,
+    });
+    expect(await readFile(marker, "utf8")).toBe("ran");
+    expect(await approve(id, events, false)).toMatchObject({
+      runnerId,
+      reason: expect.stringMatching(/install|removal/i),
+      call: { tool: "run_command", args: { command: "pip install fixture-package" } },
+    });
+    expect(await toolResult(events)).toEqual({ outcome: "refused" });
+    await events.idle();
   });
 
   it.skipIf(process.platform !== "linux")(

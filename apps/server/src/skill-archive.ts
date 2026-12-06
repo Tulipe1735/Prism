@@ -4,6 +4,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import {
+  type ArchiveSkillSource,
   GitHubSkillSource,
   NpmSkillSource,
   NpmSkillSpec,
@@ -108,7 +109,7 @@ async function github(path: string, signal: AbortSignal): Promise<Response> {
 export async function resolveSkillSource(
   source: Source,
   signal: AbortSignal,
-): Promise<ReturnType<typeof SkillSource.parse>> {
+): Promise<ArchiveSkillSource> {
   if ("packageName" in source) {
     const { version, dist } = await npmMetadata(
       source.packageName,
@@ -132,7 +133,7 @@ export async function resolveSkillSource(
 }
 
 async function sourceArchive(
-  source: z.infer<typeof SkillSource>,
+  source: ArchiveSkillSource,
   signal: AbortSignal,
 ): Promise<Response> {
   if ("repository" in source)
@@ -157,7 +158,7 @@ async function sourceArchive(
 
 /** Reads the source archive into memory. Archive paths never reach the filesystem. */
 export async function skillBundles(
-  source: ReturnType<typeof SkillSource.parse>,
+  source: ArchiveSkillSource,
   signal: AbortSignal,
 ): Promise<SkillBundle[]> {
   const response = await sourceArchive(source, signal);
@@ -222,12 +223,7 @@ export async function skillBundles(
     const directory = path.slice(0, -"SKILL.md".length).replace(/\/$/, "");
     const prefix = directory ? `${directory}/` : "";
     const entries = [...files].filter(([name]) => name.startsWith(prefix));
-    const meta = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(file.toString("utf8"));
-    if (!meta) throw new Error(`${path} is missing YAML frontmatter.`);
-    const candidate = SkillCandidate.parse({
-      ...parseYaml(meta[1]!, { maxAliasCount: 0 }),
-      directory,
-    });
+    const candidate = skillCandidate(file.toString("utf8"), directory, path);
     if (entries.reduce((sum, [, bytes]) => sum + bytes.length, 0) > MAX_SKILL_BYTES)
       throw new Error(`${path} exceeds 5 MB.`);
     for (const [name, bytes] of entries) {
@@ -251,6 +247,19 @@ export async function skillBundles(
         files: bundle,
       },
     ];
+  });
+}
+
+export function skillCandidate(
+  text: string,
+  directory = "",
+  path = "SKILL.md",
+): SkillCandidate {
+  const meta = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  if (!meta) throw new Error(`${path} is missing YAML frontmatter.`);
+  return SkillCandidate.parse({
+    ...parseYaml(meta[1]!, { maxAliasCount: 0 }),
+    directory,
   });
 }
 

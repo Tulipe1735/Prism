@@ -25,6 +25,7 @@ export function RunnersPanel({
   serverUrl,
   onUpdated,
   onRevoked,
+  onSkillImported,
 }: {
   api: ApiClient;
   runners: RunnerView[] | null;
@@ -32,6 +33,7 @@ export function RunnersPanel({
   serverUrl: string;
   onUpdated: (runner: RunnerView) => void;
   onRevoked: (id: RunnerId) => void;
+  onSkillImported: () => Promise<void>;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -48,6 +50,7 @@ export function RunnersPanel({
               runner={runner}
               onUpdated={onUpdated}
               onRevoked={onRevoked}
+              onSkillImported={onSkillImported}
             />
           ))}
         </ul>
@@ -62,11 +65,13 @@ function RunnerCard({
   runner,
   onUpdated,
   onRevoked,
+  onSkillImported,
 }: {
   api: ApiClient;
   runner: RunnerView;
   onUpdated: (runner: RunnerView) => void;
   onRevoked: (id: RunnerId) => void;
+  onSkillImported: () => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -120,6 +125,23 @@ function RunnerCard({
         />
       )}
       {runner.online && runner.mcp && <McpServers mcp={runner.mcp} />}
+      {runner.online && runner.clis.length > 0 && (
+        <section aria-label="CLI-Anything" className="mt-3 border-t border-border pt-2">
+          <h3 className="text-xs font-medium text-muted">CLI-Anything</h3>
+          <ul className="mt-1 space-y-2">
+            {runner.clis.map((cli) => (
+              <CliSkill
+                key={cli.name}
+                cli={cli}
+                onImport={async () => {
+                  await api.importRunnerSkill(runner.id, cli.name);
+                  await onSkillImported();
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       <div
         role="group"
         aria-label="审批模式"
@@ -178,6 +200,71 @@ function RunnerCard({
         </button>
       )}
       {error && <p className="mt-2 text-xs break-all text-danger">{error}</p>}
+    </li>
+  );
+}
+
+type RunnerCli = RunnerView["clis"][number];
+
+const missingSkillReason: Record<
+  Extract<RunnerCli["skill"], { status: "missing" }>["reason"],
+  string
+> = {
+  "metadata-not-found": "未找到 CLI 的 Python 包元数据",
+  "skill-not-found": "包内缺少 SKILL.md",
+  "skill-too-large": "SKILL.md 超过 64 KB",
+  "skill-unreadable": "无法读取包内的 SKILL.md",
+  "report-too-large": "SKILL.md 超出 Runner 报告的总大小上限",
+};
+
+function CliSkill({
+  cli,
+  onImport,
+}: {
+  cli: RunnerCli;
+  onImport: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function importSkill(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      await onImport();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <span className="min-w-0 font-mono break-all">{cli.name}</span>
+        {cli.imported ? (
+          <span className="text-success">Skill 已导入</span>
+        ) : cli.skill.status === "available" ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void importSkill()}
+            className="min-h-8 rounded-md bg-surface px-2 font-medium disabled:opacity-50"
+          >
+            {busy ? "导入中…" : "导入 skill"}
+          </button>
+        ) : null}
+      </div>
+      <p className="font-mono break-all text-muted">{cli.path}</p>
+      {cli.skill.status === "missing" && (
+        <p className="mt-0.5 text-warning">{missingSkillReason[cli.skill.reason]}</p>
+      )}
+      {error && (
+        <p role="alert" className="mt-0.5 break-all text-danger">
+          {error}
+        </p>
+      )}
     </li>
   );
 }

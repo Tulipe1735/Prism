@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { RunnerFrame, ServerFrame, SessionEvent } from "../src/index.ts";
+import {
+  InstallSkillsRequest,
+  RunnerFrame,
+  ServerFrame,
+  SessionEvent,
+} from "../src/index.ts";
 
 describe("ServerFrame", () => {
   it("accepts a command call", () => {
@@ -35,6 +40,83 @@ describe("ServerFrame", () => {
       mode: "full-access",
     });
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe("CLI-Anything report", () => {
+  const available = {
+    status: "available",
+    text: "example",
+    sha256: "a".repeat(64),
+  };
+  const cli = {
+    name: "cli-anything-demo",
+    path: "/home/me/bin/cli-anything-demo",
+    skill: available,
+  };
+  const report = (clis: unknown[]) =>
+    RunnerFrame.safeParse({ type: "cli_anything", clis });
+
+  it("accepts empty reports and both skill states", () => {
+    expect(report([]).success).toBe(true);
+    expect(
+      report([
+        { ...cli, skill: { ...available, text: "é".repeat(32_768) } },
+        {
+          name: "cli-anything-draw",
+          path: String.raw`C:\Python\Scripts\cli-anything-draw.exe`,
+          skill: { status: "missing", reason: "skill-not-found" },
+        },
+      ]).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    { ...cli, name: "cli-anything-;echo" },
+    { ...cli, name: `cli-anything-${"a".repeat(116)}` },
+    { ...cli, path: "./bin/cli-anything-demo" },
+    { ...cli, path: "/tmp/cli-anything-demo\n" },
+    { ...cli, path: `/${"é".repeat(2048)}` },
+    { ...cli, skill: { ...available, sha256: "invalid" } },
+    { ...cli, skill: { ...available, text: "" } },
+    { ...cli, skill: { ...available, text: "é".repeat(32_769) } },
+    { ...cli, skill: { status: "missing", reason: "unknown" } },
+    {
+      ...cli,
+      skill: { status: "missing", reason: "skill-not-found", text: "ignored?" },
+    },
+  ])("rejects an invalid field", (entry) => {
+    expect(report([entry]).success).toBe(false);
+  });
+
+  it("rejects duplicate names and caps the entry count and total UTF-8 bytes", () => {
+    const entries = Array.from({ length: 33 }, (_, index) => ({
+      ...cli,
+      name: `cli-anything-demo-${index}`,
+    }));
+    expect(report(entries.slice(0, 32)).success).toBe(true);
+    expect(report(entries).success).toBe(false);
+    expect(report([cli, cli]).success).toBe(false);
+    const large = entries.slice(0, 4).map((entry) => ({
+      ...entry,
+      skill: { ...available, text: "é".repeat(32_768) },
+    }));
+    expect(report(large.slice(0, 3)).success).toBe(true);
+    expect(report(large).success).toBe(false);
+  });
+
+  it("keeps Runner sources out of archive install requests", () => {
+    expect(
+      InstallSkillsRequest.safeParse({
+        source: {
+          type: "runner",
+          runnerId: "r1",
+          cliName: cli.name,
+          sha256: available.sha256,
+        },
+        directories: [""],
+      }).success,
+    ).toBe(false);
   });
 });
 

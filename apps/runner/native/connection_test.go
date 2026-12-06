@@ -73,15 +73,34 @@ func (s *testServer) next(t *testing.T) serverPeer {
 
 func (p serverPeer) receive(t *testing.T, typ, id string) wireMessage {
 	t.Helper()
+	got := p.receiveFrame(t)
+	if got["type"] != typ || id != "" && got["id"] != id {
+		t.Fatalf("received %v, want %s %s", got, typ, id)
+	}
+	return got
+}
+
+func (p serverPeer) receiveFrame(t *testing.T) wireMessage {
+	t.Helper()
 	p.ws.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var got wireMessage
 	if err := p.ws.ReadJSON(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got["type"] != typ || id != "" && got["id"] != id {
-		t.Fatalf("received %v, want %s %s", got, typ, id)
-	}
 	return got
+}
+
+func (p serverPeer) receiveReports(t *testing.T) {
+	t.Helper()
+	reports := map[string]bool{"mcp_servers": true, "cli_anything": true}
+	for range 2 {
+		frame := p.receiveFrame(t)
+		kind, ok := frame["type"].(string)
+		if !ok || !reports[kind] {
+			t.Fatalf("unexpected report: %v", frame)
+		}
+		delete(reports, kind)
+	}
 }
 
 func (p serverPeer) send(t *testing.T, data wireMessage) {
@@ -144,7 +163,7 @@ func TestRunnerConnection(t *testing.T) {
 	serveTestRunner(t, server, config{scope: scope{Root: root, Level: "root-write"}, description: description{Shell: "bash"}}, runnerHeartbeat)
 	peer := server.next(t)
 	hello := peer.receive(t, "hello", "")
-	peer.receive(t, "mcp_servers", "")
+	peer.receiveReports(t)
 	s := hello["scope"].(map[string]any)
 	if peer.authorization != "Bearer runner-token" || hello["version"] != version || s["root"] != root || s["level"] != "root-write" {
 		t.Fatalf("unexpected Runner hello: %v", hello)
@@ -231,7 +250,7 @@ func TestPermissionDecisions(t *testing.T) {
 			serveTestRunner(t, server, cfg, runnerHeartbeat)
 			peer := server.next(t)
 			peer.receive(t, "hello", "")
-			peer.receive(t, "mcp_servers", "")
+			peer.receiveReports(t)
 			for m, mode := range []string{"ask", "auto"} {
 				peer.send(t, wireMessage{"type": "set_approval_mode", "mode": mode})
 				for d, dir := range []string{root, outside} {
@@ -283,7 +302,7 @@ func TestInvalidFramesReconnect(t *testing.T) {
 	serveTestRunner(t, server, config{scope: scope{Root: root, Level: "root-write"}}, runnerHeartbeat)
 	peer := server.next(t)
 	peer.receive(t, "hello", "")
-	peer.receive(t, "mcp_servers", "")
+	peer.receiveReports(t)
 	for _, bad := range []struct {
 		kind    int
 		payload string
@@ -301,7 +320,7 @@ func TestInvalidFramesReconnect(t *testing.T) {
 		}
 		peer = server.next(t)
 		peer.receive(t, "hello", "")
-		peer.receive(t, "mcp_servers", "")
+		peer.receiveReports(t)
 		assertMissing(t, filepath.Join(root, "ran"))
 	}
 }
@@ -311,7 +330,7 @@ func TestSilentServerReconnect(t *testing.T) {
 	serveTestRunner(t, server, config{scope: scope{Root: testRoot(t), Level: "root-write"}}, 100*time.Millisecond)
 	peer := server.next(t)
 	peer.receive(t, "hello", "")
-	peer.receive(t, "mcp_servers", "")
+	peer.receiveReports(t)
 	peer.ws.SetPingHandler(func(string) error { return nil })
 	peer.ws.SetReadDeadline(time.Now().Add(3 * time.Second))
 	if _, _, err := peer.ws.ReadMessage(); err == nil {

@@ -1,12 +1,16 @@
 import type { UserId } from "./auth.ts";
 import type { Db } from "./db.ts";
 import type { Route, UserContext } from "./http.ts";
+import type { Runners } from "./runners.ts";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import {
   type CachedSkill,
   DiscoverSkillsRequest,
   InstallSkillsRequest,
+  RunnerCliName,
+  RunnerId,
+  type RunnerSkillSource,
   SkillId,
   type SkillView,
   UpdateSkillRequest,
@@ -17,6 +21,7 @@ import {
   resolveSkillSource,
   type SkillBundle,
   skillBundles,
+  skillCandidate,
 } from "./skill-archive.ts";
 
 interface Row {
@@ -36,9 +41,11 @@ function view(row: Row): SkillView {
 
 export class Skills {
   readonly #db: Db;
+  readonly #runners: Runners;
 
-  constructor(db: Db) {
+  constructor(db: Db, runners: Runners) {
     this.#db = db;
+    this.#runners = runners;
   }
 
   async list(userId: UserId): Promise<SkillView[]> {
@@ -85,11 +92,57 @@ export class Skills {
        select id, $1, name, description, source, content_hash, files
          from jsonb_to_recordset($2::jsonb)
          as skill(id text, name text, description text, source jsonb, content_hash text, files jsonb)
-       on conflict (user_id, name) do nothing
+       on conflict do nothing
        returning *`,
       [userId, JSON.stringify(input)],
     );
     return rows.map(view);
+  }
+
+  async #runnerBundle(
+    userId: UserId,
+    runnerId: RunnerId,
+    cliName: string,
+  ): Promise<SkillBundle & { source: RunnerSkillSource }> {
+    const { text, sha256 } = await this.#runners.cliSkill(userId, runnerId, cliName);
+    try {
+      return {
+        candidate: skillCandidate(text),
+        source: { type: "runner", runnerId, cliName, sha256 },
+        contentHash: sha256,
+        files: { "SKILL.md": Buffer.from(text, "utf8").toString("base64") },
+      };
+    } catch (error) {
+      throw new HttpError(
+        422,
+        "runner_cli_skill_invalid",
+        `${cliName} 的 SKILL.md 无效：${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  async importFromRunner(
+    userId: UserId,
+    runnerId: RunnerId,
+    cliName: string,
+  ): Promise<SkillView> {
+    const bundle = await this.#runnerBundle(userId, runnerId, cliName);
+    const [installed] = await this.store(userId, [bundle]);
+    if (installed) return installed;
+    const {
+      rows: [existing],
+    } = await this.#db.query<Row>(
+      `select id, enabled, name, description, source, content_hash from skills
+       where user_id = $1 and source->>'type' = 'runner'
+         and source->>'runnerId' = $2 and source->>'cliName' = $3`,
+      [userId, runnerId, cliName],
+    );
+    if (existing) return view(existing);
+    throw new HttpError(
+      409,
+      "skill_exists",
+      `账号已安装同名 skill：${bundle.candidate.name}。`,
+    );
   }
 
   async setEnabled(userId: UserId, id: string, enabled: boolean): Promise<SkillView> {
@@ -107,15 +160,29 @@ export class Skills {
     const {
       rows: [current],
     } = await this.#db.query<Row>(
-      "select id, name, source, content_hash from skills where user_id = $1 and id = $2",
+      "select id, enabled, name, description, source, content_hash from skills where user_id = $1 and id = $2",
       [userId, id],
     );
     if (!current) throw notFound("Skill");
-    const source = await resolveSkillSource(current.source, signal);
-    const bundles = await skillBundles(source, signal);
-    const bundle = bundles.find(
-      ({ candidate }) => candidate.directory === current.source.directory,
-    );
+    const source = current.source;
+    let bundle: SkillBundle | undefined;
+    if ("type" in source) {
+      const runnerBundle = await this.#runnerBundle(
+        userId,
+        source.runnerId,
+        source.cliName,
+      );
+      if (runnerBundle.source.sha256 === source.sha256) return view(current);
+      bundle = runnerBundle;
+    } else {
+      const bundles = await skillBundles(
+        await resolveSkillSource(source, signal),
+        signal,
+      );
+      bundle = bundles.find(
+        ({ candidate }) => candidate.directory === source.directory,
+      );
+    }
     if (!bundle || bundle.candidate.name !== current.name)
       throw new Error("The installed skill's directory or name changed upstream.");
     const {
@@ -203,6 +270,23 @@ export function skillRoutes(skills: Skills): Route<UserContext>[] {
         });
         const installed = await skills.store(userId, selected);
         return { status: 201, body: installed };
+      },
+    },
+    {
+      method: "POST",
+      path: "/runners/:id/cli-anything/:name/import",
+      handle: async ({ userId, params }) => {
+        const name = RunnerCliName.safeParse(params.name);
+        if (!name.success)
+          throw new HttpError(400, "invalid_request", "CLI-Anything 命令名无效。");
+        return {
+          status: 201,
+          body: await skills.importFromRunner(
+            userId,
+            RunnerId.parse(params.id),
+            name.data,
+          ),
+        };
       },
     },
     {

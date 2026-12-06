@@ -26,6 +26,9 @@ const SCHEMA = [
     files jsonb not null,
     unique (user_id, name)
   )`,
+  `create unique index if not exists skills_runner_cli
+    on skills (user_id, (source->>'runnerId'), (source->>'cliName'))
+    where source->>'type' = 'runner'`,
   `create table if not exists runners (
     id text primary key,
     user_id text not null,

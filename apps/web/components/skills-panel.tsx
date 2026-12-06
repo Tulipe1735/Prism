@@ -4,7 +4,13 @@ import { useState } from "react";
 import { errorMessage } from "../lib/api.ts";
 import { useResource } from "../lib/use-api.ts";
 
-export function SkillsPanel({ api }: { api: ApiClient }) {
+export function SkillsPanel({
+  api,
+  onRunnerSkillDeleted,
+}: {
+  api: ApiClient;
+  onRunnerSkillDeleted: () => Promise<void>;
+}) {
   const skills = useResource(api.listSkills);
   const [source, setSource] = useState("");
   const [preview, setPreview] = useState<DiscoverSkillsResponse>();
@@ -127,6 +133,9 @@ export function SkillsPanel({ api }: { api: ApiClient }) {
               {skill.source.packageName}@{skill.source.version}
             </p>
           )}
+          {"type" in skill.source && skill.source.type === "runner" && (
+            <p className="break-all text-muted">Runner · {skill.source.cliName}</p>
+          )}
           <p className="text-muted">{skill.description}</p>
           <div className="flex flex-wrap gap-3">
             <label className="flex items-center gap-1">
@@ -164,6 +173,8 @@ export function SkillsPanel({ api }: { api: ApiClient }) {
                 void act(async () => {
                   await api.deleteSkill(skill.id);
                   await skills.reload();
+                  if ("type" in skill.source && skill.source.type === "runner")
+                    await onRunnerSkillDeleted();
                 })
               }
             >

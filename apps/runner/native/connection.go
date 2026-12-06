@@ -175,6 +175,15 @@ func connect(parent context.Context, cfg config, heartbeat time.Duration, local 
 			}
 		}
 	}()
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		ticker := time.NewTicker(cliScanInterval)
+		defer ticker.Stop()
+		watchCLIAnything(ctx, ticker.C, func() []discoveredCLI {
+			return scanCLIAnything(os.Getenv("PATH"), cfg.Shell == "powershell")
+		}, send)
+	}()
 	fmt.Printf("Connected to %s.\n", endpoint.Host)
 	mode := "ask"
 	active := make(map[string]*liveCall)

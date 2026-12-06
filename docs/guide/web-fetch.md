@@ -30,6 +30,9 @@ SHA（GitHub）或精确版本与归档完整性值（npm），以及内容哈�
 SHA，npm 使用 Skill 内容哈希。使用与服务端同一版本构建的 Runner。Skill 脚本通过
 `run_command` 执行，遵守 Runner 的权限范围和审批模式。
 
+CLI-Anything 的包内 skill 从 **Runner** 面板导入，安装后也在 **Skills**
+中管理。[在 Runner 上使用 CLI-Anything](runner-cli-anything.md)
+
 ## 连接远程 MCP
 
 在「设置 → 远程 MCP」添加公开 HTTPS Streamable

@@ -269,6 +269,7 @@ describe("RunnersPanel", () => {
       scope: { root: "/home/me/work", level: "root-write" },
       approvalMode: "ask",
       mcp,
+      clis: [],
     });
   const panel = (view: RunnerView) =>
     visibleText(
@@ -279,6 +280,7 @@ describe("RunnersPanel", () => {
         serverUrl="https://prism.example"
         onUpdated={() => {}}
         onRevoked={() => {}}
+        onSkillImported={async () => {}}
       />,
     );
 
@@ -336,6 +338,43 @@ describe("RunnersPanel", () => {
     expect(panel(runner({ servers: [], error: "unexpected end of JSON" }))).toContain(
       "mcp.json：unexpected end of JSON",
     );
+  });
+
+  it("shows CLI commands, importable and imported skills, and unavailable skill reasons", () => {
+    const text = panel({
+      ...runner(null),
+      clis: [
+        {
+          name: "cli-anything-libreoffice",
+          path: "/home/me/.venv/bin/cli-anything-libreoffice",
+          skill: { status: "available" },
+          imported: false,
+        },
+        {
+          name: "cli-anything-gimp",
+          path: "/home/me/.venv/bin/cli-anything-gimp",
+          skill: { status: "available" },
+          imported: true,
+        },
+        {
+          name: "cli-anything-blender",
+          path: "/home/me/.venv/bin/cli-anything-blender",
+          skill: { status: "missing", reason: "skill-too-large" },
+          imported: false,
+        },
+      ],
+    });
+
+    expect(text).toContain("CLI-Anything");
+    expect(text).toContain("cli-anything-libreoffice 导入 skill");
+    expect(text).toContain("cli-anything-gimp Skill 已导入");
+    expect(text).toContain("cli-anything-blender");
+    expect(text).toContain("SKILL.md 超过 64 KB");
+    expect(text.match(/导入 skill/g)).toHaveLength(1);
+  });
+
+  it("omits the CLI section for a Runner with no discovered commands", () => {
+    expect(panel(runner(null))).not.toContain("CLI-Anything");
   });
 });
 

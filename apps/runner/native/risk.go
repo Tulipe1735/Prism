@@ -151,6 +151,9 @@ func commandRisk(command, shell, root, cwd string) string {
 		if name == "git" {
 			continue
 		}
+		if risk := pythonInstallRisk(group[0], name, args, shell, root, cwd); risk != "" {
+			return risk
+		}
 		if risk := commandRule(name, args, shell, cwd); risk != "" {
 			return risk
 		}
@@ -177,6 +180,106 @@ func commandRisk(command, shell, root, cwd string) string {
 		}
 	}
 	return ""
+}
+
+func pythonInstallRisk(command, name string, args []string, shell, root, cwd string) string {
+	installVerbs := []string{"install", "uninstall"}
+	toolVerbs := []string{"install", "uninstall", "upgrade", "reinstall"}
+	switch name {
+	case "cli-hub":
+		args = subcommandArgs(args)
+		if len(args) == 0 {
+			return ""
+		}
+		if slices.Contains([]string{"install", "update", "uninstall"}, args[0]) ||
+			args[0] == "matrix" && firstSubcommand(args[1:]) == "install" {
+			return "CLI-Anything install or removal"
+		}
+		return ""
+	case "pipx":
+		if slices.Contains(toolVerbs, firstSubcommand(args)) {
+			return "Python tool install or removal"
+		}
+		return ""
+	case "uv":
+		options := []string{"--cache-dir", "--color", "--directory", "--project", "--config-file", "--allow-insecure-host", "--python-preference"}
+		args = subcommandArgs(args, options...)
+		if len(args) == 0 {
+			return ""
+		}
+		switch args[0] {
+		case "tool":
+			if slices.Contains(toolVerbs, firstSubcommand(args[1:], options...)) {
+				return "Python tool install or removal"
+			}
+			return ""
+		case "pip":
+			args = subcommandArgs(args[1:], options...)
+		default:
+			return ""
+		}
+	case "py", "python", "python3":
+		args = pipModuleArgs(args)
+	case "pip", "pip3":
+	default:
+		return ""
+	}
+	verb := firstSubcommand(args, "--python", "--log", "--keyring-provider", "--proxy", "--retries", "--resume-retries", "--timeout", "--exists-action", "--trusted-host", "--cert", "--client-cert", "--cache-dir", "--use-feature", "--use-deprecated")
+	if !slices.Contains(installVerbs, verb) {
+		return ""
+	}
+	explicit := strings.ContainsRune(command, '/')
+	if shell == "powershell" {
+		explicit = strings.ContainsAny(command, `/\`) && (!winVolume.MatchString(command) || winPath.MatchString(command))
+	}
+	if explicit && commandPathWithin(shell, root, cwd, command) {
+		return ""
+	}
+	return "Python package install or removal"
+}
+
+func pipModuleArgs(args []string) []string {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "-m" && i+1 < len(args) && args[i+1] == "pip":
+			return args[i+2:]
+		case arg == "-mpip":
+			return args[i+1:]
+		case arg == "-W" || arg == "-X":
+			i++
+		case arg == "-m" || arg == "-c" || strings.HasPrefix(arg, "-c") || arg == "-" || arg == "--" || !strings.HasPrefix(arg, "-"):
+			return nil
+		}
+	}
+	return nil
+}
+
+func firstSubcommand(args []string, optionsWithValue ...string) string {
+	args = subcommandArgs(args, optionsWithValue...)
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
+}
+
+func subcommandArgs(args []string, optionsWithValue ...string) []string {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch arg {
+		case "-h", "--help", "-V", "--version":
+			return nil
+		case "--":
+			return args[i+1:]
+		}
+		if !strings.HasPrefix(arg, "-") {
+			return args[i:]
+		}
+		if slices.Contains(optionsWithValue, arg) {
+			i++
+		}
+	}
+	return nil
 }
 
 func commandPathWithin(shell, root, cwd, word string) bool {

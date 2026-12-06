@@ -1,11 +1,12 @@
 import type { Buffer } from "node:buffer";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   type ApprovalMode,
   type CachedSkill,
   type OutputStream,
+  type RunnerCliReport,
   RunnerCloseCode,
   RunnerFrame,
   type RunnerId,
@@ -42,6 +43,7 @@ interface Connection {
   /** Set by `hello`; until then the Runner is not online and takes no calls. */
   scope: ReportedScope | null;
   mcp: RunnerMcpReport | null;
+  clis: RunnerCliReport;
   /** Keyed by a wire id the relay mints, never by a model's tool call id. */
   calls: Map<ToolCallId, LiveCall>;
   alive: boolean;
@@ -110,6 +112,11 @@ export class Relay {
 
   mcpReport(runnerId: RunnerId): RunnerMcpReport | null {
     return this.#connections.get(runnerId)?.mcp ?? null;
+  }
+
+  cliReport(runnerId: RunnerId): RunnerCliReport | null {
+    const connection = this.#connections.get(runnerId);
+    return connection?.scope ? connection.clis : null;
   }
 
   /**
@@ -197,6 +204,7 @@ export class Relay {
       socket,
       scope: null,
       mcp: null,
+      clis: [],
       calls: new Map(),
       alive: true,
     };
@@ -250,6 +258,24 @@ export class Relay {
     if (frame.type === "mcp_servers") {
       const { servers, error } = frame;
       connection.mcp = { servers, error };
+      return;
+    }
+    if (frame.type === "cli_anything") {
+      if (
+        frame.clis.some(
+          ({ skill }) =>
+            skill.status === "available" &&
+            createHash("sha256").update(skill.text).digest("hex") !== skill.sha256,
+        )
+      ) {
+        this.#protocolError(
+          runnerId,
+          connection,
+          "CLI skill hash does not match its text.",
+        );
+        return;
+      }
+      connection.clis = frame.clis;
       return;
     }
     // A frame for a call that already ended (cancelled, say) is ignored.

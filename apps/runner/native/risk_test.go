@@ -168,3 +168,75 @@ func TestCommandRisk(t *testing.T) {
 		check("powershell", windowsRoot, windowsRoot, command, false)
 	}
 }
+
+func TestPythonAndCLIAnythingInstallRisk(t *testing.T) {
+	const install = "Python package install or removal"
+	const tool = "Python tool install or removal"
+	const hub = "CLI-Anything install or removal"
+	for _, fixture := range []struct {
+		shell, root, cwd, command, want string
+	}{
+		{"bash", "/work", "/work", "pip install requests", install},
+		{"bash", "/work", "/work", "pip3 uninstall requests", install},
+		{"bash", "/work", "/work", "pip --timeout 30 --verbose install requests", install},
+		{"bash", "/work", "/work", "pip --timeout", ""},
+		{"bash", "/work", "/work", "python -m pip uninstall requests", install},
+		{"bash", "/work", "/work", "python3 -I -X dev -mpip install requests", install},
+		{"bash", "/work", "/work", "uv pip install requests", install},
+		{"bash", "/work", "/work", "uv --directory project pip uninstall requests", install},
+		{"bash", "/work", "/work", "uv pip --directory project uninstall requests", install},
+		{"bash", "/work", "/work", "pipx install thing", tool},
+		{"bash", "/work", "/work", "pipx uninstall thing", tool},
+		{"bash", "/work", "/work", "pipx upgrade thing", tool},
+		{"bash", "/work", "/work", "pipx reinstall thing", tool},
+		{"bash", "/work", "/work", "uv tool install thing", tool},
+		{"bash", "/work", "/work", "uv tool uninstall thing", tool},
+		{"bash", "/work", "/work", "uv tool upgrade thing", tool},
+		{"bash", "/work", "/work", "uv tool reinstall thing", tool},
+		{"bash", "/work", "/work", "uv tool --directory project install thing", tool},
+		{"bash", "/work", "/work", "cli-hub install libreoffice", hub},
+		{"bash", "/work", "/work", "cli-hub update libreoffice", hub},
+		{"bash", "/work", "/work", "cli-hub uninstall libreoffice", hub},
+		{"bash", "/work", "/work", "cli-hub matrix install design", hub},
+		{"bash", "/work", "/work", "pip3 --version", ""},
+		{"bash", "/work", "/work", "pip list", ""},
+		{"bash", "/work", "/work", "pip show install", ""},
+		{"bash", "/work", "/work", "python file.py -m pip uninstall thing", ""},
+		{"bash", "/work", "/work", "python3 -m other -m pip install thing", ""},
+		{"bash", "/work", "/work", "python3 -c 'print(1)' -m pip install thing", ""},
+		{"bash", "/work", "/work", "python -m pip show install", ""},
+		{"bash", "/work", "/work", "uv pip list", ""},
+		{"bash", "/work", "/work", "uv tool run install thing", ""},
+		{"bash", "/work", "/work", "pipx run install thing", ""},
+		{"bash", "/work", "/work", "cli-hub launch libreoffice install", ""},
+		{"bash", "/work", "/work", "cli-hub search install", ""},
+		{"bash", "/work", "/work", "cli-hub matrix list", ""},
+		{"bash", "/work", "/work", ".venv/bin/pip install requests", ""},
+		{"bash", "/work", "/work/subdir", "../.venv/bin/pip3 uninstall requests", ""},
+		{"bash", "/work", "/work", "/work/.venv/bin/python3 -m pip install requests", ""},
+		{"bash", "/work", "/work", "./tools/uv pip install requests", ""},
+		{"bash", "/work", "/work", "../.venv/bin/pip install requests", install},
+		{"bash", "/work", "/work", "/work-other/bin/pip install requests", install},
+		{"bash", "/work", "/work", "./tools/pipx install thing", tool},
+		{"bash", "/work", "/work", "./tools/uv tool install thing", tool},
+		{"bash", "/work", "/work", "./tools/cli-hub install libreoffice", hub},
+		{"powershell", `C:\work`, `C:\work`, `pip.exe install requests`, install},
+		{"powershell", `C:\work`, `C:\work`, `python.exe -m pip uninstall requests`, install},
+		{"powershell", `C:\work`, `C:\work`, `py.exe -3.13 -m pip install requests`, install},
+		{"powershell", `C:\work`, `C:\work`, `py -m pip list`, ""},
+		{"powershell", `C:\work`, `C:\work`, `& '.\.venv\Scripts\pip.exe' install requests`, ""},
+		{"powershell", `C:\work`, `C:\work`, `.venv\Scripts\pip.exe uninstall requests`, ""},
+		{"powershell", `C:\work`, `C:\work`, `& 'c:\WORK\.venv\Scripts\python.exe' -m pip install requests`, ""},
+		{"powershell", `C:\work`, `C:\work`, `& 'D:\.venv\Scripts\pip.exe' install requests`, install},
+		{"powershell", `C:\work`, `C:\work`, `cli-hub.exe update libreoffice`, hub},
+	} {
+		if fixture.shell == "bash" && runtime.GOOS == "windows" {
+			continue
+		}
+		t.Run(fixture.command, func(t *testing.T) {
+			if got := commandRisk(fixture.command, fixture.shell, fixture.root, fixture.cwd); got != fixture.want {
+				t.Errorf("risk = %q, want %q", got, fixture.want)
+			}
+		})
+	}
+}

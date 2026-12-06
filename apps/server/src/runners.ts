@@ -12,6 +12,7 @@ import {
   type DeviceTokenResponse,
   type Environment,
   PermissionScope,
+  type RunnerCliReport,
   RunnerId,
   type RunnerView,
   type Shell,
@@ -27,9 +28,13 @@ interface RunnerRow {
   shell: Shell;
   approval_mode: ApprovalMode;
   scope: PermissionScope | null;
+  imported_clis: string[];
 }
 
-const COLUMNS = "id, name, environment, shell, approval_mode, scope";
+const COLUMNS = `id, name, environment, shell, approval_mode, scope,
+  array(select source->>'cliName' from skills
+    where user_id = runners.user_id and source->>'type' = 'runner'
+      and source->>'runnerId' = runners.id) as imported_clis`;
 
 const DEVICE_CODE_TTL_MS = 10 * 60_000;
 const DEVICE_POLL_SECONDS = 5;
@@ -81,6 +86,31 @@ export class Runners {
     return this.#view(rows[0]);
   }
 
+  async cliSkill(
+    userId: UserId,
+    runnerId: RunnerId,
+    cliName: string,
+  ): Promise<Extract<RunnerCliReport[number]["skill"], { status: "available" }>> {
+    const { rows } = await this.#db.query(
+      "select 1 from runners where id = $1 and user_id = $2 and revoked_at is null",
+      [runnerId, userId],
+    );
+    if (rows.length === 0) throw notFound("Runner");
+    const report = this.#relay.cliReport(runnerId);
+    if (!report)
+      throw new HttpError(409, "runner_offline", "Runner 已离线，请连接后重试。");
+    const cli = report.find(({ name }) => name === cliName);
+    if (!cli)
+      throw new HttpError(404, "runner_cli_missing", `Runner 当前未报告 ${cliName}。`);
+    if (cli.skill.status === "missing")
+      throw new HttpError(
+        422,
+        "runner_cli_skill_missing",
+        `${cliName} 的 SKILL.md 不可用（${cli.skill.reason}）。`,
+      );
+    return cli.skill;
+  }
+
   async revoke(userId: UserId, runnerId: RunnerId): Promise<boolean> {
     const { rows } = await this.#db.query(
       `update runners set revoked_at = now()
@@ -105,6 +135,13 @@ export class Runners {
       scope,
       sandbox: reported?.sandbox ?? null,
       approvalMode: row.approval_mode,
+      clis:
+        this.#relay.cliReport(row.id)?.map(({ name, path, skill }) => ({
+          name,
+          path,
+          skill: skill.status === "missing" ? skill : { status: "available" },
+          imported: row.imported_clis.includes(name),
+        })) ?? [],
       mcp: mcp && {
         error: mcp.error,
         servers: mcp.servers.map(({ tools, ...server }) => ({

@@ -93,6 +93,7 @@ export interface ApiClient {
   refreshSkill: (id: string) => Promise<SkillView>;
   deleteSkill: (id: string) => Promise<void>;
   listRunners: () => Promise<RunnerView[]>;
+  importRunnerSkill: (id: RunnerId, name: string) => Promise<SkillView>;
   setApprovalMode: (id: RunnerId, approvalMode: ApprovalMode) => Promise<RunnerView>;
   revokeRunner: (id: RunnerId) => Promise<void>;
   approveDevice: (userCode: string) => Promise<ApproveDeviceResponse>;
@@ -261,6 +262,12 @@ export function createApiClient({
       json(SkillView, "POST", `/skills/${encodeURIComponent(id)}/refresh`),
     deleteSkill: (id) => send("DELETE", `/skills/${encodeURIComponent(id)}`),
     listRunners: () => json(RunnerList, "GET", "/runners"),
+    importRunnerSkill: (id, name) =>
+      json(
+        SkillView,
+        "POST",
+        `${runner(id)}/cli-anything/${encodeURIComponent(name)}/import`,
+      ),
     setApprovalMode: (id: RunnerId, approvalMode: ApprovalMode) =>
       json(RunnerView, "PATCH", runner(id), { approvalMode }),
     revokeRunner: (id: RunnerId) => send("DELETE", runner(id)),

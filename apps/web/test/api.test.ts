@@ -1,4 +1,5 @@
 import type { SessionEvent, SessionId } from "@prism/protocol";
+import { RunnerId } from "@prism/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { ApiRequestError, createApiClient } from "../lib/api.ts";
 import { returnPath, signInPath } from "../lib/auth-token.ts";
@@ -14,6 +15,7 @@ const runner = {
   scope: { root: "/home/me/work", level: "root-write" },
   approvalMode: "ask",
   mcp: null,
+  clis: [],
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -102,6 +104,35 @@ describe("api client", () => {
       code: "runner_not_found",
       message: "gone",
     });
+  });
+
+  it("imports a skill using only the Runner and CLI identity", async () => {
+    const contentHash = "a".repeat(64);
+    const skill = {
+      id: "aba2388a-2520-4aec-ba09-da6ca75bc3b1",
+      name: "cli-anything-demo",
+      description: "Work with demo documents",
+      enabled: true,
+      source: {
+        type: "runner",
+        runnerId: "r1",
+        cliName: "cli-anything-demo",
+        sha256: contentHash,
+      },
+      contentHash,
+    };
+    const { api, fetch } = clientWith([() => jsonResponse(skill, 201)]);
+
+    await expect(
+      api.importRunnerSkill(RunnerId.parse("r1"), "cli-anything-demo"),
+    ).resolves.toEqual(skill);
+
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe(
+      "https://prism.example/runners/r1/cli-anything/cli-anything-demo/import",
+    );
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBeUndefined();
   });
 
   it("reports a non-ApiError failure by its status", async () => {

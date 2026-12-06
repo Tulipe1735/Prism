@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RunnerCliViews } from "./runner-cli.ts";
 import { RunnerMcpView } from "./runner-mcp.ts";
 import {
   ApprovalMode,
@@ -24,6 +25,7 @@ import {
  *   GET    /me                             → MeView
  *   GET    /runners                         → RunnerView[]
  *   PATCH  /runners/:id                     UpdateRunnerRequest → RunnerView
+ *   POST   /runners/:id/cli-anything/:name/import → SkillView
  *   DELETE /runners/:id                     revoke; the Runner disconnects at once
  *   POST   /device/approve                  ApproveDeviceRequest → ApproveDeviceResponse
  *   GET    /settings/model                  → ModelSettingsView
@@ -74,6 +76,8 @@ export const RunnerView = RunnerDescription.extend({
   approvalMode: ApprovalMode,
   /** Latest report on this connection. Null while offline or before discovery. */
   mcp: RunnerMcpView.nullable(),
+  /** CLI-Anything commands on this connection, with account import status. */
+  clis: RunnerCliViews,
 });
 export type RunnerView = z.infer<typeof RunnerView>;
 
