@@ -20,4 +20,5 @@ bubblewrap 原型也能做到文件写入约束，但要求用户安装额外的
   通过 systemd 用户总线在沙箱外启动进程。seccomp 也无法阻止守护进程代为写入，因此本阶段不采用 seccomp。Docker 套接字和其他本地服务有同类限制。阻断这些通道留待后续。
 - Landlock 的 ABI 3 文件规则不覆盖某些元数据操作，例如 `chmod`、`chown`、 `setxattr` 和
   `utime`。本地 MCP 进程与完全访问档位的命令无沙箱。
-- 允许写入的例外和额外目录配置见 [Runner 命令沙箱指南](../guide/runner-sandbox.md)。
+- 允许写入的例外和额外目录配置见
+  [Runner 命令沙箱指南](https://tulipe1735.github.io/Prism/guide/permissions.html#sandbox)。

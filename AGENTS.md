@@ -6,18 +6,21 @@ execute commands and file operations on the user's own machine. Capabilities com
 four built-in tools (`run_command`, `read_file`, `write_file`, `edit_file`), MCP servers
 and skills.
 
-The repository is mid-rewrite. Read these before changing anything:
+The project is in wrap-up: M1–M8 are built and no new milestones are planned. User
+documentation is a wiki published at https://tulipe1735.github.io/Prism/ from the
+`gh-pages` branch. Read these before changing anything:
 
-- [GLOSSARY.md](GLOSSARY.md) — the domain language. Name things in code, docs, tests and
-  issues with its terms.
-- [docs/rewrite-plan.md](docs/rewrite-plan.md) — target layout, milestones, the current
-  milestone's acceptance criteria and what is still to build.
+- [Glossary](https://tulipe1735.github.io/Prism/reference/glossary.html) — the domain
+  language. Name things in code, docs, tests and issues with its terms.
+- [Status](https://tulipe1735.github.io/Prism/status.html) — milestones and the
+  real-machine acceptance still open.
 - [docs/adr/](docs/adr/) — decisions that look surprising without their reasons. Read
   before proposing an alternative architecture; add one when a decision is hard to
   reverse, surprising, and the result of a real trade-off.
 
 When changing the model client, read the
-[DeepSeek integration notes](docs/models/deepseek-flash.md) for verified API behavior.
+[DeepSeek integration notes](https://tulipe1735.github.io/Prism/reference/deepseek.html)
+for verified API behavior.
 
 ## Trust Boundary
 
@@ -75,9 +78,12 @@ testing.
 
 ## Documentation
 
-- `GLOSSARY.md` holds domain terms only; ADRs hold decisions; `docs/rewrite-plan.md`
-  holds the target. Guides and references describe implemented behavior only — when a
-  plan item ships, document it there and remove it from the plan.
+- The `main` branch keeps only `README.md`, `README.en.md`, this file and `docs/adr/`.
+  Everything else lives in the wiki on the `gh-pages` branch (Jekyll with
+  just-the-docs); check it out with `git worktree add ../prism-docs gh-pages`.
+- The wiki's glossary holds domain terms only; ADRs hold decisions; the wiki's status
+  page holds milestones and open acceptance. Guides describe implemented behavior only.
+- A behavior change updates its wiki page in the same piece of work.
 - Keep this file to durable engineering constraints.
 
 ## Communication Style
