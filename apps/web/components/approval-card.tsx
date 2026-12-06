@@ -17,26 +17,28 @@ export function ApprovalCard({
   return (
     <section
       aria-label="待审批"
-      className="rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm"
+      className="animate-pop-in overflow-hidden rounded-[22px] bg-card text-sm shadow-[0_0_0_0.5px_var(--border),0_12px_32px_-12px_rgb(0_0_0/0.25)]"
     >
-      <div className="flex items-start gap-2">
-        <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-        <div className="min-w-0 flex-1">
+      <div className="flex items-start gap-3 p-4">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
+          <ShieldAlert className="size-[18px]" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1 pt-1">
           <CallTarget call={approval.call} />
           <CallPlace
             runner={approval.runnerName}
             directory={callDirectory(approval.call)}
           />
-          <p className="mt-2 text-muted">{approval.reason}</p>
+          <p className="mt-2 text-[13px] text-muted">{approval.reason}</p>
         </div>
       </div>
-      {error && <p className="mt-2 text-danger">{error}</p>}
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      {error && <p className="px-4 pb-3 text-danger">{error}</p>}
+      <div className="grid grid-cols-2 gap-2 px-4 pb-4">
         <button
           type="button"
           disabled={busy}
           onClick={() => onAnswer(false)}
-          className="h-10 rounded-lg border border-border bg-background font-medium disabled:opacity-50"
+          className="h-11 rounded-xl bg-surface text-[15px] font-semibold text-danger transition-opacity active:opacity-60 disabled:opacity-40"
         >
           拒绝
         </button>
@@ -44,7 +46,7 @@ export function ApprovalCard({
           type="button"
           disabled={busy}
           onClick={() => onAnswer(true)}
-          className="h-10 rounded-lg bg-accent font-medium text-accent-foreground disabled:opacity-50"
+          className="h-11 rounded-xl bg-accent text-[15px] font-semibold text-accent-foreground transition-opacity active:opacity-70 disabled:opacity-40"
         >
           批准
         </button>

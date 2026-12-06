@@ -1,36 +1,51 @@
 @import "tailwindcss";
 
+/* iOS system colors: grouped backgrounds, translucent fills and hairline separators. */
 :root {
+  color-scheme: light;
   --background: #ffffff;
-  --foreground: #18181b;
-  --surface: #f4f4f5;
-  --muted: #71717a;
-  --border: #e4e4e7;
-  --accent: #2563eb;
+  --foreground: #1d1d1f;
+  --grouped: #f2f2f7;
+  --card: #ffffff;
+  --surface: rgb(118 118 128 / 0.12);
+  --muted: #6e6e73;
+  --border: rgb(60 60 67 / 0.17);
+  --accent: #007aff;
   --accent-foreground: #ffffff;
-  --danger: #dc2626;
-  --warning: #b45309;
-  --success: #15803d;
+  --danger: #ff3b30;
+  --warning: #c95f00;
+  --success: #248a3d;
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0c0c0e;
-    --foreground: #f4f4f5;
-    --surface: #1c1c20;
-    --muted: #a1a1aa;
-    --border: #2e2e33;
-    --accent: #3b82f6;
+    color-scheme: dark;
+    --background: #000000;
+    --foreground: #f5f5f7;
+    --grouped: #000000;
+    --card: #1c1c1e;
+    --surface: rgb(118 118 128 / 0.24);
+    --muted: #98989d;
+    --border: rgb(84 84 88 / 0.6);
+    --accent: #0a84ff;
     --accent-foreground: #ffffff;
-    --danger: #f87171;
-    --warning: #fbbf24;
-    --success: #4ade80;
+    --danger: #ff453a;
+    --warning: #ff9f0a;
+    --success: #30d158;
+  }
+  /* Sheets and drawers sit above the page: iOS lifts them to lighter grays. */
+  .elevated {
+    --grouped: #1c1c1e;
+    --card: #2c2c2e;
   }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-grouped: var(--grouped);
+  --color-card: var(--card);
   --color-surface: var(--surface);
   --color-muted: var(--muted);
   --color-border: var(--border);
@@ -39,21 +54,120 @@
   --color-danger: var(--danger);
   --color-warning: var(--warning);
   --color-success: var(--success);
+  --ease-ios: var(--ease-ios);
   --font-sans:
-    system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
-    "Microsoft YaHei", sans-serif;
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+    monospace;
+  --animate-fade-in: fade-in 200ms ease-out;
+  --animate-sheet-up: sheet-up 420ms var(--ease-ios);
+  --animate-pop-in: pop-in 320ms var(--ease-ios);
+  --animate-typing: typing 1.2s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+}
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
 }
 
 html,
 body {
   background: var(--background);
   color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+/* Navigation bars and toolbars: the content scrolls underneath, blurred. */
+.material {
+  @apply bg-background/72 backdrop-blur-xl backdrop-saturate-180;
+}
+
+/* An iOS switch on a native checkbox, so it stays a checkbox for every reader. */
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 51px;
+  height: 31px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--muted) 32%, transparent);
+  transition: background-color 250ms var(--ease-ios);
+  cursor: pointer;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow:
+    0 3px 8px rgb(0 0 0 / 0.15),
+    0 3px 1px rgb(0 0 0 / 0.06);
+  transition: transform 250ms var(--ease-ios);
+}
+.switch:checked {
+  background: #34c759;
+}
+.switch:checked::before {
+  transform: translateX(20px);
+}
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Assistant markdown. Wide content scrolls inside its own box, never the page. */
 .markdown {
   overflow-wrap: anywhere;
-  line-height: 1.65;
+  font-size: 15px;
+  line-height: 1.7;
 }
 .markdown > * + * {
   margin-top: 0.75em;
@@ -85,18 +199,20 @@ body {
 .markdown a {
   color: var(--accent);
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 2px;
 }
 .markdown code {
   font-family: var(--font-mono);
   font-size: 0.875em;
   background: var(--surface);
-  border-radius: 4px;
-  padding: 0.1em 0.3em;
+  border-radius: 6px;
+  padding: 0.12em 0.35em;
 }
 .markdown pre {
   background: var(--surface);
-  border-radius: 8px;
-  padding: 0.75em;
+  border-radius: 14px;
+  padding: 0.875em 1em;
   overflow-x: auto;
   font-size: 0.8125rem;
   line-height: 1.5;
@@ -120,7 +236,7 @@ body {
   overflow-wrap: normal;
 }
 .markdown blockquote {
-  border-left: 3px solid var(--border);
+  border-left: 3px solid var(--accent);
   padding-left: 0.75em;
   color: var(--muted);
 }

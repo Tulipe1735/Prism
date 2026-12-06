@@ -2,9 +2,20 @@ import type { ApiClient } from "../lib/api.ts";
 import { AddMcpConnection } from "@prism/protocol";
 import { useState } from "react";
 import { errorMessage } from "../lib/api.ts";
+import {
+  fieldLabelClass,
+  inputClass,
+  plainButtonClass,
+  secondaryButtonClass,
+} from "../lib/ui.ts";
 import { useResource } from "../lib/use-api.ts";
+import { GroupedSection } from "./grouped-section.tsx";
+import { Segmented } from "./segmented.tsx";
 
-const input = "mt-1 w-full rounded-lg border border-border bg-background p-2";
+const AUTH_OPTIONS = [
+  { value: "oauth", label: "OAuth" },
+  { value: "bearer", label: "Bearer Token" },
+] as const;
 
 export function McpPanel({ api }: { api: ApiClient }) {
   const connections = useResource(api.listMcp);
@@ -30,10 +41,9 @@ export function McpPanel({ api }: { api: ApiClient }) {
   }
 
   return (
-    <section className="space-y-3 border-t border-border p-4 text-sm">
-      <h2 className="font-medium">远程 MCP</h2>
+    <GroupedSection title="远程 MCP">
       <form
-        className="space-y-2"
+        className="flex flex-col gap-3 p-4"
         onSubmit={(event) => {
           event.preventDefault();
           void act(async () => {
@@ -54,41 +64,41 @@ export function McpPanel({ api }: { api: ApiClient }) {
           });
         }}
       >
-        <label className="block">
+        <label className={fieldLabelClass}>
           名称
           <input
-            className={input}
+            className={inputClass}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        <label className="block">
+        <label className={fieldLabelClass}>
           MCP 地址
           <input
-            className={input}
+            className={inputClass}
             type="url"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             value={url}
             onChange={(event) => setUrl(event.target.value)}
           />
         </label>
-        <label className="block">
-          认证
-          <select
-            className={input}
+        <div className={fieldLabelClass}>
+          <span className="mb-1.5 block">认证</span>
+          <Segmented
+            label="认证"
+            options={AUTH_OPTIONS}
             value={auth}
-            onChange={(event) =>
-              setAuth(event.target.value === "bearer" ? "bearer" : "oauth")
-            }
-          >
-            <option value="oauth">OAuth</option>
-            <option value="bearer">Bearer Token</option>
-          </select>
-        </label>
+            onChange={setAuth}
+          />
+        </div>
         {auth === "bearer" && (
-          <label className="block">
+          <label className={fieldLabelClass}>
             令牌
             <input
-              className={input}
+              className={inputClass}
               type="password"
               autoComplete="off"
               value={token}
@@ -96,72 +106,97 @@ export function McpPanel({ api }: { api: ApiClient }) {
             />
           </label>
         )}
-        <button className="rounded-lg bg-surface px-3 py-2" disabled={busy}>
+        <button className={secondaryButtonClass} disabled={busy}>
           添加连接
         </button>
       </form>
       {(error || connections.error) && (
-        <p role="alert" className="text-danger">
+        <p
+          role="alert"
+          className="border-t border-border px-4 py-3 text-sm text-danger"
+        >
           {error || connections.error}
         </p>
       )}
-      {message && <p role="status">{message}</p>}
-      {connections.data?.map((connection) => (
-        <div
-          key={connection.id}
-          className="space-y-2 rounded-lg border border-border p-3"
-        >
-          <p className="font-medium">
-            {connection.name} · {connection.connected ? "已连接" : "未连接"}
-          </p>
-          <p className="break-all text-muted">{connection.url}</p>
-          <div className="flex flex-wrap gap-3">
-            {connection.auth === "oauth" && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void act(async () => {
-                    const { authorizationUrl } = await api.authorizeMcp(connection.id);
-                    location.assign(authorizationUrl);
-                  })
-                }
-              >
-                授权
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  try {
-                    const tools = await api.checkMcp(connection.id);
-                    setMessage(`${connection.name} · ${tools.length} 个工具`);
-                  } finally {
-                    await connections.reload();
+      {message && (
+        <p role="status" className="border-t border-border px-4 py-3 text-sm">
+          {message}
+        </p>
+      )}
+      {connections.data && connections.data.length > 0 && (
+        <ul className="divide-y divide-border border-t border-border">
+          {connections.data.map((connection) => (
+            <li key={connection.id} className="px-4 py-3">
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className={`size-2 shrink-0 rounded-full ${connection.connected ? "bg-success" : "bg-muted/50"}`}
+                />
+                <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                  {connection.name}
+                </p>
+                <span
+                  className={`shrink-0 text-[13px] ${connection.connected ? "text-success" : "text-muted"}`}
+                >
+                  {connection.connected ? "已连接" : "未连接"}
+                </span>
+              </div>
+              <p className="mt-0.5 font-mono text-xs break-all text-muted">
+                {connection.url}
+              </p>
+              <div className="mt-1 flex flex-wrap gap-x-5">
+                {connection.auth === "oauth" && (
+                  <button
+                    type="button"
+                    className={plainButtonClass}
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        const { authorizationUrl } = await api.authorizeMcp(
+                          connection.id,
+                        );
+                        location.assign(authorizationUrl);
+                      })
+                    }
+                  >
+                    授权
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={plainButtonClass}
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      try {
+                        const tools = await api.checkMcp(connection.id);
+                        setMessage(`${connection.name} · ${tools.length} 个工具`);
+                      } finally {
+                        await connections.reload();
+                      }
+                    })
                   }
-                })
-              }
-            >
-              测试连接
-            </button>
-            <button
-              type="button"
-              className="text-danger"
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  await api.deleteMcp(connection.id);
-                  await connections.reload();
-                })
-              }
-            >
-              删除
-            </button>
-          </div>
-        </div>
-      ))}
-    </section>
+                >
+                  测试连接
+                </button>
+                <button
+                  type="button"
+                  className={`${plainButtonClass} text-danger`}
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      await api.deleteMcp(connection.id);
+                      await connections.reload();
+                    })
+                  }
+                >
+                  删除
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </GroupedSection>
   );
 }

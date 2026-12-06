@@ -6,7 +6,12 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { errorMessage } from "../lib/api.ts";
 import { environmentLabel, shellLabel } from "../lib/labels.ts";
+import { primaryButtonClass } from "../lib/ui.ts";
 import { SERVER_URL, useApi } from "../lib/use-api.ts";
+import { CenteredPage } from "./prism-mark.tsx";
+
+const cardClass =
+  "flex flex-col gap-4 rounded-2xl bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]";
 
 type Approval =
   | { state: "idle" }
@@ -16,18 +21,15 @@ type Approval =
 
 export function DeviceApproval({ initialCode }: { initialCode: string }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground">
-      <div className="w-full max-w-sm">
-        <h1 className="text-lg font-semibold">连接 Runner</h1>
-        {SERVER_URL ? (
-          <ApproveDevice initialCode={initialCode} />
-        ) : (
-          <p className="mt-4 text-sm text-danger">
-            未配置 NEXT_PUBLIC_PRISM_SERVER_URL
-          </p>
-        )}
-      </div>
-    </main>
+    <CenteredPage title="连接 Runner">
+      {SERVER_URL ? (
+        <ApproveDevice initialCode={initialCode} />
+      ) : (
+        <p className="text-center text-sm text-danger">
+          未配置 NEXT_PUBLIC_PRISM_SERVER_URL
+        </p>
+      )}
+    </CenteredPage>
   );
 }
 
@@ -50,20 +52,19 @@ function ApproveDevice({ initialCode }: { initialCode: string }) {
   if (approval.state === "approved") {
     const { runner } = approval;
     return (
-      <div className="mt-6 rounded-xl border border-border p-4">
-        <p className="flex items-center gap-2 font-medium text-success">
+      <div className={`${cardClass} items-center text-center`}>
+        <p className="flex items-center gap-1.5 text-[15px] font-semibold text-success">
           <CircleCheck className="size-5" aria-hidden />
           已批准
         </p>
-        <p className="mt-3 font-medium break-all">{runner.name}</p>
-        <p className="text-sm text-muted">
-          {environmentLabel[runner.environment]} · {shellLabel[runner.shell]}
-        </p>
-        <p className="mt-3 text-sm text-muted">回到终端，设定根目录与档位。</p>
-        <Link
-          href="/"
-          className="mt-4 flex h-10 items-center justify-center rounded-lg bg-accent text-sm font-medium text-accent-foreground"
-        >
+        <div>
+          <p className="text-[17px] font-semibold break-all">{runner.name}</p>
+          <p className="mt-0.5 text-[13px] text-muted">
+            {environmentLabel[runner.environment]} · {shellLabel[runner.shell]}
+          </p>
+        </div>
+        <p className="text-[15px] text-muted">回到终端，设定根目录与档位。</p>
+        <Link href="/" className={`${primaryButtonClass} w-full`}>
           打开工作台
         </Link>
       </div>
@@ -71,10 +72,7 @@ function ApproveDevice({ initialCode }: { initialCode: string }) {
   }
 
   return (
-    <form
-      onSubmit={(event) => void approve(event)}
-      className="mt-6 flex flex-col gap-3"
-    >
+    <form onSubmit={(event) => void approve(event)} className={cardClass}>
       <input
         value={code}
         onChange={(event) => setCode(event.target.value)}
@@ -83,18 +81,20 @@ function ApproveDevice({ initialCode }: { initialCode: string }) {
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        className="h-14 w-full rounded-xl border border-border bg-surface text-center font-mono text-2xl tracking-[0.2em] outline-none focus:border-accent"
+        className="h-16 w-full rounded-2xl bg-surface text-center font-mono text-[28px] font-semibold tracking-[0.25em] text-foreground outline-none transition-shadow focus:ring-2 focus:ring-accent/50"
       />
-      <p className="text-sm text-muted">确认与终端显示的设备码一致，再批准。</p>
+      <p className="text-center text-[13px] text-muted">
+        确认与终端显示的设备码一致，再批准。
+      </p>
       <button
         type="submit"
         disabled={!code.trim() || approval.state === "approving"}
-        className="h-11 rounded-lg bg-accent text-sm font-medium text-accent-foreground disabled:opacity-50"
+        className={primaryButtonClass}
       >
         批准
       </button>
       {approval.state === "failed" && (
-        <p role="alert" className="text-sm break-all text-danger">
+        <p role="alert" className="text-center text-sm break-all text-danger">
           {approval.message}
         </p>
       )}

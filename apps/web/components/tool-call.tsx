@@ -15,7 +15,12 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { z } from "zod";
-import { outcomeLabel, ROOT_DIRECTORY, type Tone, toneClass } from "../lib/labels.ts";
+import {
+  outcomeLabel,
+  ROOT_DIRECTORY,
+  type Tone,
+  tonePillClass,
+} from "../lib/labels.ts";
 
 const toolIcon: Record<ToolName, LucideIcon> = {
   run_command: Terminal,
@@ -48,7 +53,7 @@ export function CallTarget({ call }: { call: ToolCall }) {
           {call.args.server} · {call.args.name}
         </code>
         {args !== "{}" && (
-          <pre className="mt-1 max-h-40 overflow-y-auto rounded-md bg-surface px-2 py-1 font-mono text-xs break-all whitespace-pre-wrap">
+          <pre className="mt-1.5 max-h-40 overflow-y-auto rounded-lg bg-background/60 px-2.5 py-1.5 font-mono text-xs break-all whitespace-pre-wrap">
             {args}
           </pre>
         )}
@@ -140,10 +145,12 @@ export function ToolCallView({
   const detail = phaseDetail(phase);
   const output = phaseOutput(phase);
   return (
-    <div className="overflow-hidden rounded-lg border border-border text-sm">
-      <div className="flex items-start gap-2 px-3 py-2">
-        <Icon className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-        <div className="min-w-0 flex-1">
+    <div className="overflow-hidden rounded-2xl bg-surface text-sm">
+      <div className="flex items-start gap-2.5 px-3 py-2.5">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-card text-accent shadow-[0_1px_2px_rgb(0_0_0/0.08)]">
+          <Icon className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1 pt-1">
           {parsed.call ? (
             <CallTarget call={parsed.call} />
           ) : (
@@ -156,9 +163,11 @@ export function ToolCallView({
             directory={parsed.call && callDirectory(parsed.call)}
           />
         </div>
-        <PhaseBadge phase={phase} />
+        <span className="pt-0.5">
+          <PhaseBadge phase={phase} />
+        </span>
       </div>
-      {detail && <p className="px-3 pb-2 break-all text-danger">{detail}</p>}
+      {detail && <p className="px-3 pb-2.5 pl-12 break-all text-danger">{detail}</p>}
       {output.length > 0 && (
         <OutputBox chunks={output} follow={phase.phase === "running"} />
       )}
@@ -170,8 +179,8 @@ function PhaseBadge({ phase }: { phase: ToolCallPhase }) {
   switch (phase.phase) {
     case "running":
       return (
-        <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-semibold text-accent">
+          <LoaderCircle className="size-3 animate-spin" aria-hidden />
           运行中
         </span>
       );
@@ -196,7 +205,9 @@ function PhaseBadge({ phase }: { phase: ToolCallPhase }) {
 
 function Badge({ tone, children }: { tone: Tone; children: string }) {
   return (
-    <span className={`shrink-0 text-xs font-medium ${toneClass[tone]}`}>
+    <span
+      className={`block shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${tonePillClass[tone]}`}
+    >
       {children}
     </span>
   );
@@ -244,7 +255,7 @@ function OutputBox({ chunks, follow }: { chunks: OutputChunk[]; follow: boolean 
   return (
     <pre
       ref={box}
-      className="max-h-60 overflow-y-auto border-t border-border bg-surface px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
+      className="mx-2 mb-2 max-h-60 overflow-y-auto rounded-xl bg-background/70 px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
     >
       {chunks.map((chunk, index) => (
         <span

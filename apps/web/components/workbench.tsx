@@ -1,14 +1,23 @@
 "use client";
 
 import type { ModelSettingsView, RunnerView, SessionId } from "@prism/protocol";
-import type { ReactNode } from "react";
-import { Menu, Server, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { ChevronRight, PanelLeft, Server, TriangleAlert } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { clearToken } from "../lib/auth-token.ts";
 import { SERVER_URL, useApi, useResource } from "../lib/use-api.ts";
 import { clearDrafts, useDrafts } from "../lib/use-drafts.ts";
 import { Chat, Composer } from "./chat.tsx";
+import { GroupedSection } from "./grouped-section.tsx";
 import { McpPanel } from "./mcp-panel.tsx";
+import { PrismMark } from "./prism-mark.tsx";
 import { RunnersPanel } from "./runners-panel.tsx";
 import { SessionList } from "./session-list.tsx";
 import { SettingsForm } from "./settings-panel.tsx";
@@ -103,6 +112,7 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
 
   const reloadSessions = sessions.reload;
   const onRunEnd = useCallback(() => void reloadSessions(), [reloadSessions]);
+  const topBar = useHeight<HTMLDivElement>();
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
@@ -119,41 +129,56 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
         />
       </Drawer>
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
-          <button
-            type="button"
-            aria-label="会话"
-            onClick={() => {
-              setPanel("sessions");
-              void reloadSessions();
-            }}
-            className="flex size-9 items-center justify-center rounded-lg hover:bg-surface lg:hidden"
-          >
-            <Menu className="size-5" aria-hidden />
-          </button>
-          <h1 className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{title}</h1>
-          <button
-            type="button"
-            aria-label={`Runner，${online} 个在线`}
-            onClick={() => setPanel("runners")}
-            className="flex h-9 items-center gap-1.5 rounded-lg px-2 hover:bg-surface xl:hidden"
-          >
-            <span
-              aria-hidden
-              className={`size-2 rounded-full ${online > 0 ? "bg-success" : "bg-muted/50"}`}
-            />
-            <Server className="size-4" aria-hidden />
-            <span className="text-sm tabular-nums">{online}</span>
-          </button>
-        </header>
+      {/* The bar floats over the transcript, which scrolls underneath it. */}
+      <main
+        className="relative flex min-w-0 flex-1 flex-col"
+        style={{ "--top-bar": `${topBar.height}px` } as CSSProperties}
+      >
+        <div
+          ref={topBar.ref}
+          className="material absolute inset-x-0 top-0 z-10 border-b border-border pt-[env(safe-area-inset-top)]"
+        >
+          <header className="grid h-12 grid-cols-[minmax(0,1fr)_minmax(0,2.5fr)_minmax(0,1fr)] items-center px-2">
+            <div className="flex">
+              <button
+                type="button"
+                aria-label="会话"
+                onClick={() => {
+                  setPanel("sessions");
+                  void reloadSessions();
+                }}
+                className="flex size-10 items-center justify-center rounded-full text-accent transition-opacity active:opacity-50 lg:hidden"
+              >
+                <PanelLeft className="size-[22px]" aria-hidden />
+              </button>
+            </div>
+            <h1 className="truncate text-center text-[17px] font-semibold tracking-tight">
+              {title}
+            </h1>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                aria-label={`Runner，${online} 个在线`}
+                onClick={() => setPanel("runners")}
+                className="flex h-8 items-center gap-1.5 rounded-full bg-surface px-3 transition-opacity active:opacity-60 xl:hidden"
+              >
+                <span
+                  aria-hidden
+                  className={`size-2 rounded-full ${online > 0 ? "bg-success shadow-[0_0_6px_var(--success)]" : "bg-muted/50"}`}
+                />
+                <Server className="size-3.5 text-muted" aria-hidden />
+                <span className="text-[13px] font-semibold tabular-nums">{online}</span>
+              </button>
+            </div>
+          </header>
 
-        <SetupNotices
-          settings={settings.data}
-          runners={runners.data}
-          onSettings={() => setPanel("settings")}
-          onRunners={() => setPanel("runners")}
-        />
+          <SetupNotices
+            settings={settings.data}
+            runners={runners.data}
+            onSettings={() => setPanel("settings")}
+            onRunners={() => setPanel("runners")}
+          />
+        </div>
 
         {activeId ? (
           <Chat
@@ -167,7 +192,9 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
           />
         ) : (
           <>
-            <div className="flex-1" />
+            <div className="flex flex-1 animate-fade-in items-center justify-center pt-[var(--top-bar)]">
+              <PrismMark className="size-16" />
+            </div>
             <Composer
               draft={
                 drafts[draftKey] ??
@@ -213,9 +240,13 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
               onSaved={(saved) => settings.update(() => saved)}
             />
           ) : (
-            <p className="p-4 text-sm break-all text-danger">
-              {settings.error ?? "加载中"}
-            </p>
+            <GroupedSection title="模型连接">
+              <p
+                className={`p-4 text-sm break-all ${settings.error ? "text-danger" : "text-muted"}`}
+              >
+                {settings.error ?? "加载中"}
+              </p>
+            </GroupedSection>
           )}
           <Bookmarklet />
           <SkillsPanel api={api} onRunnerSkillDeleted={reloadRunners} />
@@ -235,17 +266,19 @@ function Bookmarklet() {
     );
   }, []);
   return (
-    <label className="block border-t border-border p-4 text-sm">
-      将当前网页带入 Prism
-      <span className="mt-1 block text-muted">把下方代码保存为浏览器书签的网址。</span>
+    <GroupedSection
+      title="将当前网页带入 Prism"
+      footer="把上方代码保存为浏览器书签的网址。"
+    >
       <textarea
-        className="mt-2 w-full rounded-lg border border-border bg-background p-2 font-mono text-sm"
+        aria-label="书签代码"
+        className="block w-full resize-none rounded-2xl bg-transparent p-4 font-mono [field-sizing:content] text-[13px] leading-relaxed text-foreground outline-none"
         value={code}
         readOnly
-        rows={3}
+        rows={4}
         onFocus={(event) => event.currentTarget.select()}
       />
-    </label>
+    </GroupedSection>
   );
 }
 
@@ -272,16 +305,20 @@ function SetupNotices({
   }
   if (notices.length === 0) return null;
   return (
-    <div className="flex shrink-0 flex-col border-b border-border">
+    <div className="mx-auto flex max-w-3xl flex-col gap-2 px-3 pb-2.5">
       {notices.map((notice) => (
         <button
           key={notice.text}
           type="button"
           onClick={notice.onClick}
-          className="flex items-center justify-between bg-warning/10 px-4 py-2 text-left text-sm text-warning"
+          className="flex items-center gap-2.5 rounded-xl bg-warning/12 px-3.5 py-2.5 text-left text-[15px] text-warning transition-opacity active:opacity-60"
         >
-          {notice.text}
-          <span className="font-medium">{notice.action}</span>
+          <TriangleAlert className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">{notice.text}</span>
+          <span className="flex items-center font-semibold">
+            {notice.action}
+            <ChevronRight className="size-4" aria-hidden />
+          </span>
         </button>
       ))}
     </div>
@@ -289,18 +326,34 @@ function SetupNotices({
 }
 
 const drawerSide = {
-  // Phones: a drawer over the chat. Desktop: a fixed column.
+  // Phones: a floating card over the chat. Desktop: a fixed column.
   left: {
-    panel: "left-0 border-r lg:static lg:visible lg:w-72 lg:translate-x-0",
+    panel:
+      "left-0 rounded-r-[22px] shadow-2xl lg:static lg:visible lg:w-72 lg:translate-x-0 lg:rounded-none lg:border-r lg:shadow-none",
     closed: "invisible -translate-x-full",
     backdrop: "lg:hidden",
   },
   right: {
-    panel: "right-0 border-l xl:static xl:visible xl:w-80 xl:translate-x-0",
+    panel:
+      "right-0 rounded-l-[22px] shadow-2xl xl:static xl:visible xl:w-80 xl:translate-x-0 xl:rounded-none xl:border-l xl:shadow-none",
     closed: "invisible translate-x-full",
     backdrop: "xl:hidden",
   },
 } as const;
+
+/** Tracks an element's height, for content that scrolls under it. */
+function useHeight<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, height };
+}
 
 function Drawer({
   side,
@@ -320,11 +373,11 @@ function Drawer({
         <div
           aria-hidden
           onClick={onClose}
-          className={`fixed inset-0 z-20 bg-black/40 ${classes.backdrop}`}
+          className={`fixed inset-0 z-20 animate-fade-in bg-black/30 dark:bg-black/60 ${classes.backdrop}`}
         />
       )}
       <aside
-        className={`fixed inset-y-0 z-30 flex w-[85vw] max-w-80 shrink-0 flex-col border-border bg-background transition-[translate,visibility] duration-200 ${classes.panel} ${open ? "visible translate-x-0" : classes.closed}`}
+        className={`elevated fixed inset-y-0 z-30 flex w-[85vw] max-w-80 shrink-0 flex-col overflow-hidden border-border bg-grouped pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[translate,visibility] duration-500 ease-ios ${classes.panel} ${open ? "visible translate-x-0" : classes.closed}`}
       >
         {children}
       </aside>
@@ -342,29 +395,35 @@ function Sheet({
   children: ReactNode;
 }) {
   return (
+    // Phones: a page sheet from the bottom. Desktop: a centered card.
     <div
       onClick={onClose}
-      className="fixed inset-0 z-40 flex justify-center bg-black/40 lg:items-start lg:p-16"
+      className="fixed inset-0 z-40 flex animate-fade-in items-end justify-center bg-black/30 dark:bg-black/60 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:items-center lg:p-16"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="flex min-h-0 w-full flex-col bg-background lg:max-h-[calc(100dvh-8rem)] lg:max-w-md lg:rounded-xl lg:border lg:border-border lg:shadow-xl"
+        className="elevated flex h-full min-h-0 w-full animate-sheet-up flex-col overflow-hidden rounded-t-[14px] bg-grouped shadow-2xl lg:h-auto lg:max-h-[calc(100dvh-8rem)] lg:max-w-lg lg:animate-pop-in lg:rounded-[22px]"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
-          <h2 className="font-semibold">{title}</h2>
+        <div className="relative flex h-14 shrink-0 items-center justify-center px-4">
+          <span
+            aria-hidden
+            className="absolute top-1.5 left-1/2 h-[5px] w-9 -translate-x-1/2 rounded-full bg-muted/40 lg:hidden"
+          />
+          <h2 className="text-[17px] font-semibold">{title}</h2>
           <button
             type="button"
-            aria-label="关闭"
             onClick={onClose}
-            className="flex size-9 items-center justify-center rounded-lg hover:bg-surface"
+            className="absolute right-4 text-[17px] font-semibold text-accent transition-opacity active:opacity-50"
           >
-            <X className="size-5" aria-hidden />
+            完成
           </button>
         </div>
-        <div className="min-h-0 overflow-y-auto">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto pb-[max(2rem,env(safe-area-inset-bottom))]">
+          {children}
+        </div>
       </div>
     </div>
   );

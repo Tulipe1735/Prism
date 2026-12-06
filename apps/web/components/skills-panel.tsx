@@ -2,7 +2,15 @@ import type { DiscoverSkillsResponse } from "@prism/protocol";
 import type { ApiClient } from "../lib/api.ts";
 import { useState } from "react";
 import { errorMessage } from "../lib/api.ts";
+import {
+  fieldLabelClass,
+  inputClass,
+  plainButtonClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "../lib/ui.ts";
 import { useResource } from "../lib/use-api.ts";
+import { GroupedSection } from "./grouped-section.tsx";
 
 export function SkillsPanel({
   api,
@@ -31,10 +39,9 @@ export function SkillsPanel({
   }
 
   return (
-    <section className="space-y-3 border-t border-border p-4">
-      <h2 className="font-medium">Skills</h2>
+    <GroupedSection title="Skills">
       <form
-        className="space-y-2"
+        className="flex flex-col gap-3 p-4"
         onSubmit={(event) => {
           event.preventDefault();
           void act(async () => {
@@ -46,11 +53,14 @@ export function SkillsPanel({
           });
         }}
       >
-        <label className="block text-sm">
+        <label className={fieldLabelClass}>
           GitHub 仓库或 npm 包
           <input
-            className="mt-1 w-full rounded-lg border border-border bg-background p-2"
+            className={inputClass}
             value={source}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="owner/repo 或 npm:@scope/package"
             onChange={(event) => {
               setSource(event.target.value);
@@ -58,27 +68,25 @@ export function SkillsPanel({
             }}
           />
         </label>
-        <button
-          className="rounded-lg bg-surface px-3 py-2 text-sm"
-          disabled={busy || !source.trim()}
-        >
+        <button className={secondaryButtonClass} disabled={busy || !source.trim()}>
           查找 Skills
         </button>
       </form>
       {preview && (
-        <div className="space-y-2">
+        <div className="flex animate-fade-in flex-col gap-3 border-t border-border p-4">
           {"packageName" in preview.source && (
-            <p className="break-all text-sm text-muted">
+            <p className="font-mono text-[13px] break-all text-muted">
               {preview.source.packageName}@{preview.source.version}
             </p>
           )}
           {preview.skills.length === 0 && (
-            <p className="text-sm">没有找到 SKILL.md。</p>
+            <p className="text-[15px] text-muted">没有找到 SKILL.md。</p>
           )}
           {preview.skills.map(({ name, directory, description }) => (
-            <label key={directory} className="flex items-start gap-2 text-sm">
+            <label key={directory} className="flex items-start gap-3 text-[15px]">
               <input
                 type="checkbox"
+                className="mt-1 size-[18px] shrink-0"
                 checked={selected.includes(directory)}
                 disabled={busy}
                 onChange={(event) =>
@@ -89,15 +97,16 @@ export function SkillsPanel({
                   )
                 }
               />
-              <span>
-                <strong>{name}</strong> {description}
+              <span className="min-w-0">
+                <span className="block font-semibold">{name}</span>
+                <span className="block text-[13px] text-muted">{description}</span>
               </span>
             </label>
           ))}
           {preview.skills.length > 0 && (
             <button
               type="button"
-              className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground"
+              className={primaryButtonClass}
               disabled={busy || selected.length === 0}
               onClick={() =>
                 void act(async () => {
@@ -118,71 +127,81 @@ export function SkillsPanel({
         </div>
       )}
       {(error || skills.error) && (
-        <p role="alert" className="text-sm text-danger">
+        <p
+          role="alert"
+          className="border-t border-border px-4 py-3 text-sm text-danger"
+        >
           {error || skills.error}
         </p>
       )}
-      {skills.data?.map((skill) => (
-        <div
-          key={skill.id}
-          className="space-y-2 rounded-lg border border-border p-3 text-sm"
-        >
-          <p className="font-medium">{skill.name}</p>
-          {"packageName" in skill.source && (
-            <p className="break-all text-muted">
-              {skill.source.packageName}@{skill.source.version}
-            </p>
-          )}
-          {"type" in skill.source && skill.source.type === "runner" && (
-            <p className="break-all text-muted">Runner · {skill.source.cliName}</p>
-          )}
-          <p className="text-muted">{skill.description}</p>
-          <div className="flex flex-wrap gap-3">
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={skill.enabled}
-                disabled={busy}
-                onChange={(event) => {
-                  const enabled = event.target.checked;
-                  void act(async () => {
-                    await api.setSkillEnabled(skill.id, enabled);
-                    await skills.reload();
-                  });
-                }}
-              />
-              启用
-            </label>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  await api.refreshSkill(skill.id);
-                  await skills.reload();
-                })
-              }
-            >
-              更新
-            </button>
-            <button
-              type="button"
-              className="text-danger"
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  await api.deleteSkill(skill.id);
-                  await skills.reload();
-                  if ("type" in skill.source && skill.source.type === "runner")
-                    await onRunnerSkillDeleted();
-                })
-              }
-            >
-              删除
-            </button>
-          </div>
-        </div>
-      ))}
-    </section>
+      {skills.data && skills.data.length > 0 && (
+        <ul className="divide-y divide-border border-t border-border">
+          {skills.data.map((skill) => (
+            <li key={skill.id} className="px-4 py-3">
+              <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-semibold">{skill.name}</p>
+                  {"packageName" in skill.source && (
+                    <p className="font-mono text-xs break-all text-muted">
+                      {skill.source.packageName}@{skill.source.version}
+                    </p>
+                  )}
+                  {"type" in skill.source && skill.source.type === "runner" && (
+                    <p className="text-xs break-all text-muted">
+                      Runner · {skill.source.cliName}
+                    </p>
+                  )}
+                  <p className="mt-1 text-[13px] text-muted">{skill.description}</p>
+                </div>
+                <input
+                  type="checkbox"
+                  className="switch"
+                  aria-label={`启用 ${skill.name}`}
+                  checked={skill.enabled}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    void act(async () => {
+                      await api.setSkillEnabled(skill.id, enabled);
+                      await skills.reload();
+                    });
+                  }}
+                />
+              </div>
+              <div className="mt-1 flex gap-5">
+                <button
+                  type="button"
+                  className={plainButtonClass}
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      await api.refreshSkill(skill.id);
+                      await skills.reload();
+                    })
+                  }
+                >
+                  更新
+                </button>
+                <button
+                  type="button"
+                  className={`${plainButtonClass} text-danger`}
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      await api.deleteSkill(skill.id);
+                      await skills.reload();
+                      if ("type" in skill.source && skill.source.type === "runner")
+                        await onRunnerSkillDeleted();
+                    })
+                  }
+                >
+                  删除
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </GroupedSection>
   );
 }

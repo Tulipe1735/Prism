@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ApiRequestError, errorMessage } from "../lib/api.ts";
 import { clearToken, returnPath, saveToken } from "../lib/auth-token.ts";
+import { fieldLabelClass, inputClass, primaryButtonClass } from "../lib/ui.ts";
 import { SERVER_URL, usePublicApi } from "../lib/use-api.ts";
+import { CenteredPage } from "./prism-mark.tsx";
 
-const inputClass =
-  "mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-base outline-none focus:border-accent disabled:text-muted";
-const buttonClass =
-  "h-11 rounded-lg bg-accent text-sm font-medium text-accent-foreground disabled:opacity-50";
+const buttonClass = `${primaryButtonClass} mt-1 w-full`;
+const formClass =
+  "flex flex-col gap-4 rounded-2xl bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]";
 
 /** Messages for the account errors a user can act on; anything else shows as is. */
 export function accountError(error: unknown, link: "invite" | "reset" | null): string {
@@ -28,24 +29,21 @@ export function accountError(error: unknown, link: "invite" | "reset" | null): s
 
 function AccountPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground">
-      <div className="w-full max-w-sm">
-        <h1 className="text-lg font-semibold">{title}</h1>
-        {SERVER_URL ? (
-          children
-        ) : (
-          <p className="mt-4 text-sm text-danger">
-            未配置 NEXT_PUBLIC_PRISM_SERVER_URL
-          </p>
-        )}
-      </div>
-    </main>
+    <CenteredPage title={title}>
+      {SERVER_URL ? (
+        children
+      ) : (
+        <p className="text-center text-sm text-danger">
+          未配置 NEXT_PUBLIC_PRISM_SERVER_URL
+        </p>
+      )}
+    </CenteredPage>
   );
 }
 
 function Failure({ message }: { message: string }) {
   return message ? (
-    <p role="alert" className="text-sm break-all text-danger">
+    <p role="alert" className="text-center text-sm break-all text-danger">
       {message}
     </p>
   ) : null;
@@ -63,7 +61,7 @@ function PasswordInput({
   autoComplete: "current-password" | "new-password";
 }) {
   return (
-    <label className="block text-sm font-medium">
+    <label className={fieldLabelClass}>
       {label}
       <input
         type="password"
@@ -101,11 +99,8 @@ export function SignInForm({ next }: { next: string | undefined }) {
 
   return (
     <AccountPage title="登录 Prism">
-      <form
-        onSubmit={(event) => void submit(event)}
-        className="mt-6 flex flex-col gap-4"
-      >
-        <label className="block text-sm font-medium">
+      <form onSubmit={(event) => void submit(event)} className={formClass}>
+        <label className={fieldLabelClass}>
           邮箱
           <input
             type="email"
@@ -168,22 +163,19 @@ export function AcceptInviteForm({ token }: { token: string }) {
   return (
     <AccountPage title="接受邀请">
       {invite.state === "loading" && (
-        <p className="mt-4 text-sm text-muted">读取邀请…</p>
+        <p className="text-center text-sm text-muted">读取邀请…</p>
       )}
       {invite.state === "invalid" && (
-        <div className="mt-4 flex flex-col gap-3">
+        <div className="flex flex-col items-center gap-3">
           <Failure message={invite.message} />
-          <Link href="/sign-in" className="text-sm text-accent">
+          <Link href="/sign-in" className="text-[15px] text-accent active:opacity-50">
             去登录
           </Link>
         </div>
       )}
       {invite.state === "ready" && (
-        <form
-          onSubmit={(event) => void submit(event)}
-          className="mt-6 flex flex-col gap-4"
-        >
-          <label className="block text-sm font-medium">
+        <form onSubmit={(event) => void submit(event)} className={formClass}>
+          <label className={fieldLabelClass}>
             邮箱
             <input
               type="email"
@@ -194,7 +186,7 @@ export function AcceptInviteForm({ token }: { token: string }) {
               className={inputClass}
             />
           </label>
-          <label className="block text-sm font-medium">
+          <label className={fieldLabelClass}>
             名字
             <input
               required
@@ -246,20 +238,16 @@ export function ResetPasswordForm({ token }: { token: string }) {
   return (
     <AccountPage title="重置密码">
       {done ? (
-        <div className="mt-4 flex flex-col gap-3">
-          <p className="text-sm text-success">密码已更新，所有设备都已退出登录。</p>
-          <Link
-            href="/sign-in"
-            className={`${buttonClass} flex items-center justify-center`}
-          >
+        <div className={formClass}>
+          <p className="text-center text-[15px] text-success">
+            密码已更新，所有设备都已退出登录。
+          </p>
+          <Link href="/sign-in" className={buttonClass}>
             用新密码登录
           </Link>
         </div>
       ) : (
-        <form
-          onSubmit={(event) => void submit(event)}
-          className="mt-6 flex flex-col gap-4"
-        >
+        <form onSubmit={(event) => void submit(event)} className={formClass}>
           <PasswordInput
             label="新密码（至少 8 位）"
             value={password}

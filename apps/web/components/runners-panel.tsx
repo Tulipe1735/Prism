@@ -15,8 +15,12 @@ import {
   levelLabel,
   shellLabel,
 } from "../lib/labels.ts";
+import { plainButtonClass } from "../lib/ui.ts";
+import { Segmented } from "./segmented.tsx";
 
-const MODES: ApprovalMode[] = ["ask", "auto"];
+const MODES: Array<{ value: ApprovalMode; label: string }> = (
+  ["ask", "auto"] as const
+).map((mode) => ({ value: mode, label: approvalModeLabel[mode] }));
 
 export function RunnersPanel({
   api,
@@ -37,11 +41,15 @@ export function RunnersPanel({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-12 shrink-0 items-center border-b border-border px-3">
-        <h2 className="font-semibold">Runner</h2>
+      <div className="flex h-14 shrink-0 items-center px-4">
+        <h2 className="text-[22px] font-bold tracking-tight">Runner</h2>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {error && <p className="mb-3 text-sm break-all text-danger">{error}</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        {error && (
+          <p className="mb-3 rounded-2xl bg-danger/10 px-4 py-3 text-sm break-all text-danger">
+            {error}
+          </p>
+        )}
         <ul className="flex flex-col gap-3">
           {runners?.map((runner) => (
             <RunnerCard
@@ -92,20 +100,22 @@ function RunnerCard({
   }
 
   return (
-    <li className="rounded-xl border border-border p-3 text-sm">
+    <li className="rounded-2xl bg-card p-4 text-sm shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
       <div className="flex items-center gap-2">
         <span
           aria-hidden
-          className={`size-2 shrink-0 rounded-full ${runner.online ? "bg-success" : "bg-muted/50"}`}
+          className={`size-2 shrink-0 rounded-full ${runner.online ? "bg-success shadow-[0_0_6px_var(--success)]" : "bg-muted/50"}`}
         />
-        <span className="min-w-0 flex-1 truncate font-medium">{runner.name}</span>
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+          {runner.name}
+        </span>
         <span
-          className={`shrink-0 text-xs ${runner.online ? "text-success" : "text-muted"}`}
+          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${runner.online ? "bg-success/12 text-success" : "bg-surface text-muted"}`}
         >
           {runner.online ? "在线" : "离线"}
         </span>
       </div>
-      <p className="mt-1 text-xs text-muted">
+      <p className="mt-1.5 text-xs text-muted">
         {environmentLabel[runner.environment]} · {shellLabel[runner.shell]}
         {runner.scope && ` · ${levelLabel[runner.scope.level]}`}
       </p>
@@ -126,8 +136,11 @@ function RunnerCard({
       )}
       {runner.online && runner.mcp && <McpServers mcp={runner.mcp} />}
       {runner.online && runner.clis.length > 0 && (
-        <section aria-label="CLI-Anything" className="mt-3 border-t border-border pt-2">
-          <h3 className="text-xs font-medium text-muted">CLI-Anything</h3>
+        <section
+          aria-label="CLI-Anything"
+          className="mt-3 border-t border-border pt-2.5"
+        >
+          <h3 className="text-xs font-semibold text-muted">CLI-Anything</h3>
           <ul className="mt-1 space-y-2">
             {runner.clis.map((cli) => (
               <CliSkill
@@ -142,37 +155,26 @@ function RunnerCard({
           </ul>
         </section>
       )}
-      <div
-        role="group"
-        aria-label="审批模式"
-        className="mt-3 grid grid-cols-2 gap-0.5 rounded-lg border border-border p-0.5"
-      >
-        {MODES.map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            aria-pressed={runner.approvalMode === mode}
-            disabled={!canSwitch || busy}
-            onClick={() =>
-              void act(async () =>
-                onUpdated(await api.setApprovalMode(runner.id, mode)),
-              )
-            }
-            className="h-8 rounded-md text-xs text-muted disabled:opacity-50 aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-foreground"
-          >
-            {approvalModeLabel[mode]}
-          </button>
-        ))}
+      <div className="mt-3">
+        <Segmented
+          label="审批模式"
+          options={MODES}
+          value={runner.approvalMode}
+          disabled={!canSwitch || busy}
+          onChange={(mode) =>
+            void act(async () => onUpdated(await api.setApprovalMode(runner.id, mode)))
+          }
+        />
       </div>
       {confirming ? (
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-3 flex animate-fade-in items-center gap-2 rounded-xl bg-danger/10 py-1.5 pr-1.5 pl-3">
           <span className="min-w-0 flex-1 text-xs text-danger">
             吊销后 Runner 立即断开
           </span>
           <button
             type="button"
             onClick={() => setConfirming(false)}
-            className="h-8 rounded-md px-2 text-xs"
+            className="h-8 rounded-lg px-2.5 text-[13px] font-medium transition-opacity active:opacity-50"
           >
             取消
           </button>
@@ -185,7 +187,7 @@ function RunnerCard({
                 onRevoked(runner.id);
               })
             }
-            className="h-8 rounded-md bg-danger px-3 text-xs font-medium text-white disabled:opacity-50"
+            className="h-8 rounded-lg bg-danger px-3 text-[13px] font-semibold text-white transition-opacity active:opacity-70 disabled:opacity-50"
           >
             确认吊销
           </button>
@@ -194,7 +196,7 @@ function RunnerCard({
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="mt-3 h-8 text-xs text-danger"
+          className={`${plainButtonClass} mt-2 text-[13px] text-danger`}
         >
           吊销
         </button>
@@ -250,7 +252,7 @@ function CliSkill({
             type="button"
             disabled={busy}
             onClick={() => void importSkill()}
-            className="min-h-8 rounded-md bg-surface px-2 font-medium disabled:opacity-50"
+            className="min-h-7 rounded-full bg-accent/12 px-3 font-semibold text-accent transition-opacity active:opacity-60 disabled:opacity-50"
           >
             {busy ? "导入中…" : "导入 skill"}
           </button>
@@ -316,8 +318,8 @@ function Sandbox({
 function McpServers({ mcp }: { mcp: RunnerMcpView }) {
   if (!mcp.error && mcp.servers.length === 0) return null;
   return (
-    <section aria-label="本地 MCP" className="mt-3 border-t border-border pt-2">
-      <h3 className="flex items-center gap-1 text-xs font-medium text-muted">
+    <section aria-label="本地 MCP" className="mt-3 border-t border-border pt-2.5">
+      <h3 className="flex items-center gap-1 text-xs font-semibold text-muted">
         <Plug className="size-3.5" aria-hidden />
         MCP
       </h3>
@@ -366,9 +368,9 @@ function AddRunner({ serverUrl }: { serverUrl: string }) {
   }
 
   return (
-    <section className="mt-4 rounded-xl border border-dashed border-border p-3 text-sm">
-      <h3 className="font-medium">添加 Runner</h3>
-      <div className="mt-2 flex items-start gap-1 rounded-lg bg-surface py-1 pr-1 pl-2.5">
+    <section className="mt-4 rounded-2xl bg-card p-4 text-sm shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+      <h3 className="text-[15px] font-semibold">添加 Runner</h3>
+      <div className="mt-2.5 flex items-start gap-1 rounded-xl bg-surface py-1 pr-1 pl-3">
         <code className="min-w-0 flex-1 py-1 font-mono text-xs break-all select-all">
           {command}
         </code>
@@ -376,16 +378,16 @@ function AddRunner({ serverUrl }: { serverUrl: string }) {
           type="button"
           aria-label={copied ? "已复制" : "复制命令"}
           onClick={() => void copy()}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-background"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-accent transition-opacity active:opacity-50"
         >
           {copied ? (
-            <Check className="size-4 text-success" aria-hidden />
+            <Check className="size-4 animate-pop-in text-success" aria-hidden />
           ) : (
             <Copy className="size-4" aria-hidden />
           )}
         </button>
       </div>
-      <p className="mt-2 text-xs text-muted">
+      <p className="mt-2.5 text-xs leading-relaxed text-muted">
         命令在你的电脑上运行。Linux、WSL 和 macOS
         上，「根目录内可写」档位限制命令能写入的位置；Windows
         上没有命令沙箱。高风险命令审批只是防误操作的护栏。
