@@ -15,11 +15,14 @@ docs/adr/     决策记录
 AGENTS.md     给编程 Agent 的工程约束
 ```
 
-文档站（就是你在看的这个）在 `gh-pages` 分支，用 Jekyll 和 just-the-docs 构建。在主仓库旁边检出：
+文档站（就是你在看的这个）在 `gh-pages` 分支，用 [Fumadocs](https://fumadocs.dev) 静态导出。推送到 `gh-pages` 后，GitHub Actions 自动构建并发布。在主仓库旁边检出并本地预览：
 
 ```sh
 git worktree add ../prism-docs gh-pages
+cd ../prism-docs && pnpm install && pnpm dev
 ```
+
+页面在 `content/docs/`，侧栏顺序由各目录的 `meta.json` 决定。
 
 ## 环境
 
