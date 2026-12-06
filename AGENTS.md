@@ -6,8 +6,7 @@ execute commands and file operations on the user's own machine. Capabilities com
 four built-in tools (`run_command`, `read_file`, `write_file`, `edit_file`), MCP servers
 and skills.
 
-The project is in wrap-up: M1–M8 are built and no new milestones are planned. User
-documentation is a wiki published at https://tulipe1735.github.io/Prism/ from the
+User documentation is a wiki published at https://tulipe1735.github.io/Prism/ from the
 `gh-pages` branch. Read these before changing anything:
 
 - [Glossary](https://tulipe1735.github.io/Prism/reference/glossary/) — the domain
