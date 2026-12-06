@@ -16,6 +16,11 @@ __pycache__/
 work/
 .DS_Store
 
+# Desktop packaging output and the release worktree
+release/
+.packaging/
+.release-worktree/
+
 # Machine-specific project MCP configuration
 .codex/config.toml
 .claude/worktrees/

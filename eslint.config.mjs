@@ -9,7 +9,15 @@ export default antfu(
     markdown: false,
     toml: false,
     yaml: false,
-    ignores: ["**/coverage/**", "**/dist/**", "**/.next/**", "apps/web/next-env.d.ts"],
+    ignores: [
+      "**/coverage/**",
+      "**/dist/**",
+      "**/.next/**",
+      "apps/web/next-env.d.ts",
+      "release/**",
+      ".packaging/**",
+      ".release-worktree/**",
+    ],
   },
   {
     name: "prism/typescript",
