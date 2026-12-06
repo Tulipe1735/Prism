@@ -15,6 +15,6 @@ pnpm install
 pnpm dev
 ```
 
-打开 <http://localhost:3000/Prism/docs>。页面在 `content/docs/`，侧栏顺序由各目录的 `meta.json` 决定。图表用 ``<Mermaid chart={`...`} />``。
+打开 <http://localhost:3000/Prism/>。页面在 `content/docs/`，侧栏顺序由各目录的 `meta.json` 决定。图表用 ``<Mermaid chart={`...`} />``。
 
 推送前运行 `pnpm build`，确认静态导出成功。

@@ -1,5 +1,5 @@
 export const appName = 'Prism';
-export const docsRoute = '/docs';
+export const docsRoute = '/';
 
 // Must match `basePath` in next.config.mjs. Plain fetch() calls do not get it added.
 export const basePath = '/Prism';
