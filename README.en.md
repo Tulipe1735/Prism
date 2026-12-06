@@ -34,7 +34,7 @@ pnpm --filter @tulipe1735/prism-runner build
 After signing in, set an OpenAI-compatible base URL, model name and model key under
 Settings in the workbench, and start a conversation. For phone access, release packages
 and connecting Runners at Windows sign-in, see
-[Deploy and connect](https://tulipe1735.github.io/Prism/docs/deploy/).
+[Deploy and connect](https://tulipe1735.github.io/Prism/deploy/).
 
 ### Let a coding agent set it up
 
@@ -76,8 +76,7 @@ Design decisions are in [docs/adr/](docs/adr/).
 
 A Runner executes commands sent by the agent on your machine. Connect Runners only to a
 Prism Server you trust, and read
-[Permissions and approval](https://tulipe1735.github.io/Prism/docs/guide/permissions/)
-first.
+[Permissions and approval](https://tulipe1735.github.io/Prism/guide/permissions/) first.
 
 ## License
 

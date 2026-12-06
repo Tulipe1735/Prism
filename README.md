@@ -30,7 +30,7 @@ pnpm --filter @tulipe1735/prism-runner build
 ```
 
 登录后在工作台「设置」填 OpenAI 兼容的 Base
-URL、模型名和模型密钥，就可以对话。手机访问、发布包和登录后自动连接，见[部署与连接](https://tulipe1735.github.io/Prism/docs/deploy/)。
+URL、模型名和模型密钥，就可以对话。手机访问、发布包和登录后自动连接，见[部署与连接](https://tulipe1735.github.io/Prism/deploy/)。
 
 ### 让编程 Agent 一键配置
 
@@ -69,7 +69,7 @@ Code、Codex 等），在 WSL、Linux 或 macOS 的终端里运行。需要你�
 
 ## 安全
 
-Runner 会在你的电脑上执行 Agent 发来的命令。只把 Runner 连接到你信任的 Prism 服务端，并先读[权限与审批](https://tulipe1735.github.io/Prism/docs/guide/permissions/)。
+Runner 会在你的电脑上执行 Agent 发来的命令。只把 Runner 连接到你信任的 Prism 服务端，并先读[权限与审批](https://tulipe1735.github.io/Prism/guide/permissions/)。
 
 ## 许可
 
