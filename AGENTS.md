@@ -10,16 +10,16 @@ The project is in wrap-up: M1–M8 are built and no new milestones are planned. 
 documentation is a wiki published at https://tulipe1735.github.io/Prism/ from the
 `gh-pages` branch. Read these before changing anything:
 
-- [Glossary](https://tulipe1735.github.io/Prism/reference/glossary.html) — the domain
+- [Glossary](https://tulipe1735.github.io/Prism/docs/reference/glossary/) — the domain
   language. Name things in code, docs, tests and issues with its terms.
-- [Status](https://tulipe1735.github.io/Prism/status.html) — milestones and the
+- [Status](https://tulipe1735.github.io/Prism/docs/status/) — milestones and the
   real-machine acceptance still open.
 - [docs/adr/](docs/adr/) — decisions that look surprising without their reasons. Read
   before proposing an alternative architecture; add one when a decision is hard to
   reverse, surprising, and the result of a real trade-off.
 
 When changing the model client, read the
-[DeepSeek integration notes](https://tulipe1735.github.io/Prism/reference/deepseek.html)
+[DeepSeek integration notes](https://tulipe1735.github.io/Prism/docs/reference/deepseek/)
 for verified API behavior.
 
 ## Trust Boundary
@@ -79,8 +79,9 @@ testing.
 ## Documentation
 
 - The `main` branch keeps only `README.md`, `README.en.md`, this file and `docs/adr/`.
-  Everything else lives in the wiki on the `gh-pages` branch (Jekyll with
-  just-the-docs); check it out with `git worktree add ../prism-docs gh-pages`.
+  Everything else lives in the wiki on the `gh-pages` branch (Fumadocs, a static Next.js
+  export deployed by GitHub Actions); check it out with
+  `git worktree add ../prism-docs gh-pages`.
 - The wiki's glossary holds domain terms only; ADRs hold decisions; the wiki's status
   page holds milestones and open acceptance. Guides describe implemented behavior only.
 - A behavior change updates its wiki page in the same piece of work.

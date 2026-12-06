@@ -21,4 +21,4 @@ bubblewrap 原型也能做到文件写入约束，但要求用户安装额外的
 - Landlock 的 ABI 3 文件规则不覆盖某些元数据操作，例如 `chmod`、`chown`、 `setxattr` 和
   `utime`。本地 MCP 进程与完全访问档位的命令无沙箱。
 - 允许写入的例外和额外目录配置见
-  [Runner 命令沙箱指南](https://tulipe1735.github.io/Prism/guide/permissions.html#sandbox)。
+  [Runner 命令沙箱指南](https://tulipe1735.github.io/Prism/docs/guide/permissions/#sandbox)。
