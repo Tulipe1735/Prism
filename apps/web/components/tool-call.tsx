@@ -3,11 +3,11 @@ import type { LucideIcon } from "lucide-react";
 import type { OutputChunk, ToolCallPhase } from "../lib/session-state.ts";
 import { McpCallArgs, ToolCall } from "@prism/protocol";
 import {
+  ChevronRight,
   FilePen,
   FilePlus,
   FileText,
   Folder,
-  LoaderCircle,
   Plug,
   Server,
   Terminal,
@@ -15,12 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { z } from "zod";
-import {
-  outcomeLabel,
-  ROOT_DIRECTORY,
-  type Tone,
-  tonePillClass,
-} from "../lib/labels.ts";
+import { outcomeLabel, ROOT_DIRECTORY, type Tone, toneClass } from "../lib/labels.ts";
 
 const toolIcon: Record<ToolName, LucideIcon> = {
   run_command: Terminal,
@@ -129,6 +124,7 @@ function toRunnerCall(name: string, args: unknown): ToolCall | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** One line of small tinted text, as in dsh; it opens to the arguments and output. */
 export function ToolCallView({
   call,
   phase,
@@ -142,15 +138,29 @@ export function ToolCallView({
   const parsed = parseModelCall(call);
   const runnerRef = (phase.phase === "done" ? phase.runnerId : null) ?? parsed.runner;
   const Icon = parsed.call ? toolIcon[parsed.call.tool] : Wrench;
+  const running = phase.phase === "running";
+  const status = phaseStatus(phase);
   const detail = phaseDetail(phase);
   const output = phaseOutput(phase);
+  const command = !parsed.call || parsed.call.tool === "run_command";
   return (
-    <div className="overflow-hidden rounded-2xl bg-surface text-sm">
-      <div className="flex items-start gap-2.5 px-3 py-2.5">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-card text-accent shadow-[0_1px_2px_rgb(0_0_0/0.08)]">
-          <Icon className="size-4" aria-hidden />
+    <details className="group min-w-0 text-[13px]">
+      <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-1.5 py-0.5 text-accent transition-opacity select-none hover:opacity-75 [&::-webkit-details-marker]:hidden">
+        <Icon className="size-3.5 shrink-0" aria-hidden />
+        <span
+          className={`min-w-0 truncate ${command ? "font-mono text-xs" : ""} ${running ? "shimmer" : ""}`}
+        >
+          {parsed.call ? callSummary(parsed.call) : call.name}
         </span>
-        <div className="min-w-0 flex-1 pt-1">
+        {running && <span className="sr-only">运行中</span>}
+        {status && !status.quiet && <Status {...status} />}
+        <ChevronRight
+          className="size-3.5 shrink-0 opacity-50 transition-transform duration-200 group-open:rotate-90"
+          aria-hidden
+        />
+      </summary>
+      <div className="mt-1 mb-1.5 ml-5 overflow-hidden rounded-xl bg-surface text-sm">
+        <div className="px-3 py-2">
           {parsed.call ? (
             <CallTarget call={parsed.call} />
           ) : (
@@ -158,57 +168,65 @@ export function ToolCallView({
               {call.name} {call.arguments}
             </code>
           )}
-          <CallPlace
-            runner={runnerRef ? (runnerNames.get(runnerRef) ?? runnerRef) : null}
-            directory={parsed.call && callDirectory(parsed.call)}
-          />
+          <div className="flex flex-wrap items-end justify-between gap-x-3">
+            <CallPlace
+              runner={runnerRef ? (runnerNames.get(runnerRef) ?? runnerRef) : null}
+              directory={parsed.call && callDirectory(parsed.call)}
+            />
+            {status?.quiet && <Status {...status} />}
+          </div>
         </div>
-        <span className="pt-0.5">
-          <PhaseBadge phase={phase} />
-        </span>
+        {detail && <p className="px-3 pb-2 break-all text-danger">{detail}</p>}
+        {output.length > 0 && <OutputBox chunks={output} follow={running} />}
       </div>
-      {detail && <p className="px-3 pb-2.5 pl-12 break-all text-danger">{detail}</p>}
-      {output.length > 0 && (
-        <OutputBox chunks={output} follow={phase.phase === "running"} />
-      )}
-    </div>
+    </details>
   );
 }
 
-function PhaseBadge({ phase }: { phase: ToolCallPhase }) {
+/** The collapsed line: the command, the MCP tool, or the verb and the path. */
+function callSummary(call: ToolCall): string {
+  switch (call.tool) {
+    case "run_command":
+      return call.args.command.replace(/\s+/g, " ").trim();
+    case "mcp_call":
+      return `${call.args.server} · ${call.args.name}`;
+    default:
+      return `${fileVerb[call.tool]} ${call.args.path}`;
+  }
+}
+
+/** A quiet status (success, cancelled) stays inside the details; the rest shows on the line. */
+function phaseStatus(
+  phase: ToolCallPhase,
+): { label: string; tone: Tone; quiet: boolean } | null {
   switch (phase.phase) {
     case "running":
-      return (
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-semibold text-accent">
-          <LoaderCircle className="size-3 animate-spin" aria-hidden />
-          运行中
-        </span>
-      );
+      return null;
     case "awaiting_approval":
-      return <Badge tone="warning">等待审批</Badge>;
+      return { label: "等待审批", tone: "warning", quiet: false };
     case "interrupted":
-      return <Badge tone="muted">未完成</Badge>;
+      return { label: "未完成", tone: "muted", quiet: false };
     case "done": {
       const { result } = phase;
       if (result.outcome === "ok" && result.exitCode !== undefined) {
-        return (
-          <Badge tone={result.exitCode === 0 ? "success" : "warning"}>
-            {`退出码 ${result.exitCode}`}
-          </Badge>
-        );
+        return {
+          label: `退出码 ${result.exitCode}`,
+          tone: result.exitCode === 0 ? "success" : "warning",
+          quiet: result.exitCode === 0,
+        };
       }
       const { label, tone } = outcomeLabel[result.outcome];
-      return <Badge tone={tone}>{label}</Badge>;
+      return { label, tone, quiet: tone === "success" };
     }
   }
 }
 
-function Badge({ tone, children }: { tone: Tone; children: string }) {
+function Status({ label, tone }: { label: string; tone: Tone }) {
   return (
     <span
-      className={`block shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${tonePillClass[tone]}`}
+      className={`shrink-0 text-xs font-medium whitespace-nowrap ${toneClass[tone]}`}
     >
-      {children}
+      {label}
     </span>
   );
 }
@@ -255,7 +273,7 @@ function OutputBox({ chunks, follow }: { chunks: OutputChunk[]; follow: boolean 
   return (
     <pre
       ref={box}
-      className="mx-2 mb-2 max-h-60 overflow-y-auto rounded-xl bg-background/70 px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
+      className="mx-2 mb-2 max-h-60 overflow-y-auto rounded-lg bg-background/70 px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
     >
       {chunks.map((chunk, index) => (
         <span

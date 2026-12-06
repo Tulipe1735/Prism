@@ -31,12 +31,11 @@ export const approvalModeLabel: Record<ApprovalMode, string> = {
 
 export type Tone = "success" | "warning" | "danger" | "muted";
 
-/** A tinted capsule for a status. */
-export const tonePillClass: Record<Tone, string> = {
-  success: "bg-success/12 text-success",
-  warning: "bg-warning/12 text-warning",
-  danger: "bg-danger/12 text-danger",
-  muted: "bg-surface text-muted",
+export const toneClass: Record<Tone, string> = {
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
+  muted: "text-muted",
 };
 
 export const outcomeLabel: Record<

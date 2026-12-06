@@ -28,6 +28,10 @@ type Panel = "sessions" | "runners" | "settings";
 /** Runner online state has no push channel; the panel polls. */
 const RUNNER_POLL_MS = 15_000;
 
+/** At these widths the sidebars dock beside the chat; below, they open as drawers. */
+const DOCK_SESSIONS = "(min-width: 64rem)";
+const DOCK_RUNNERS = "(min-width: 80rem)";
+
 /** The draft key for a conversation whose session is created on first send. */
 const NEW_SESSION = "new";
 
@@ -113,10 +117,31 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
   const reloadSessions = sessions.reload;
   const onRunEnd = useCallback(() => void reloadSessions(), [reloadSessions]);
   const topBar = useHeight<HTMLDivElement>();
+  const [sessionsDocked, setSessionsDocked] = useStoredFlag("prism:dock-sessions");
+  const [runnersDocked, setRunnersDocked] = useStoredFlag("prism:dock-runners");
+
+  function toggleSessions(): void {
+    if (window.matchMedia(DOCK_SESSIONS).matches) {
+      setSessionsDocked((docked) => !docked);
+    } else {
+      setPanel("sessions");
+      void reloadSessions();
+    }
+  }
+
+  function toggleRunners(): void {
+    if (window.matchMedia(DOCK_RUNNERS).matches) setRunnersDocked((docked) => !docked);
+    else setPanel("runners");
+  }
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <Drawer side="left" open={panel === "sessions"} onClose={() => setPanel(null)}>
+    <div className="flex h-dvh overflow-hidden bg-background text-foreground lg:bg-chrome">
+      <Drawer
+        side="left"
+        open={panel === "sessions"}
+        docked={sessionsDocked}
+        onClose={() => setPanel(null)}
+      >
         <SessionList
           sessions={sessions.data}
           error={sessions.error}
@@ -129,9 +154,10 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
         />
       </Drawer>
 
-      {/* The bar floats over the transcript, which scrolls underneath it. */}
+      {/* Desktop: a rounded card between the sidebars. The bar floats over the
+          transcript, which scrolls underneath it. */}
       <main
-        className="relative flex min-w-0 flex-1 flex-col"
+        className={`relative flex min-w-0 flex-1 flex-col bg-background transition-[margin] duration-500 ease-ios lg:my-2 lg:mr-2 lg:overflow-hidden lg:rounded-[22px] lg:shadow-[0_0_0_0.5px_var(--border),0_6px_24px_-10px_rgb(0_0_0/0.15)] ${sessionsDocked ? "" : "lg:ml-2"} ${runnersDocked ? "xl:mr-0" : ""}`}
         style={{ "--top-bar": `${topBar.height}px` } as CSSProperties}
       >
         <div
@@ -143,11 +169,8 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
               <button
                 type="button"
                 aria-label="会话"
-                onClick={() => {
-                  setPanel("sessions");
-                  void reloadSessions();
-                }}
-                className="flex size-10 items-center justify-center rounded-full text-accent transition-opacity active:opacity-50 lg:hidden"
+                onClick={toggleSessions}
+                className="flex size-10 items-center justify-center rounded-full text-accent transition-opacity active:opacity-50"
               >
                 <PanelLeft className="size-[22px]" aria-hidden />
               </button>
@@ -159,8 +182,8 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
               <button
                 type="button"
                 aria-label={`Runner，${online} 个在线`}
-                onClick={() => setPanel("runners")}
-                className="flex h-8 items-center gap-1.5 rounded-full bg-surface px-3 transition-opacity active:opacity-60 xl:hidden"
+                onClick={toggleRunners}
+                className="flex h-8 items-center gap-1.5 rounded-full bg-surface px-3 transition-opacity active:opacity-60"
               >
                 <span
                   aria-hidden
@@ -211,7 +234,12 @@ function ConfiguredWorkbench({ sourceUrl }: { sourceUrl: string | undefined }) {
         )}
       </main>
 
-      <Drawer side="right" open={panel === "runners"} onClose={() => setPanel(null)}>
+      <Drawer
+        side="right"
+        open={panel === "runners"}
+        docked={runnersDocked}
+        onClose={() => setPanel(null)}
+      >
         <RunnersPanel
           api={api}
           runners={runners.data}
@@ -326,20 +354,45 @@ function SetupNotices({
 }
 
 const drawerSide = {
-  // Phones: a floating card over the chat. Desktop: a fixed column.
+  // Phones: a floating card over the chat. Desktop: a column that folds away.
   left: {
     panel:
-      "left-0 rounded-r-[22px] shadow-2xl lg:static lg:visible lg:w-72 lg:translate-x-0 lg:rounded-none lg:border-r lg:shadow-none",
+      "left-0 rounded-r-[22px] shadow-2xl lg:static lg:translate-x-0 lg:rounded-none lg:shadow-none",
     closed: "invisible -translate-x-full",
+    docked: "lg:visible lg:w-72",
+    undocked: "lg:invisible lg:w-0",
+    content: "lg:w-72",
     backdrop: "lg:hidden",
   },
   right: {
     panel:
-      "right-0 rounded-l-[22px] shadow-2xl xl:static xl:visible xl:w-80 xl:translate-x-0 xl:rounded-none xl:border-l xl:shadow-none",
+      "right-0 rounded-l-[22px] shadow-2xl xl:static xl:translate-x-0 xl:rounded-none xl:shadow-none",
     closed: "invisible translate-x-full",
+    docked: "xl:visible xl:w-80",
+    undocked: "xl:invisible xl:w-0",
+    content: "xl:w-80",
     backdrop: "xl:hidden",
   },
 } as const;
+
+/** A remembered on/off choice, such as a docked sidebar; on until turned off. */
+function useStoredFlag(key: string) {
+  const [value, setValue] = useState(() => {
+    try {
+      return localStorage.getItem(key) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, value ? "1" : "0");
+    } catch {
+      // Storage blocked: the choice lasts until the page unloads.
+    }
+  }, [key, value]);
+  return [value, setValue] as const;
+}
 
 /** Tracks an element's height, for content that scrolls under it. */
 function useHeight<T extends HTMLElement>() {
@@ -358,11 +411,15 @@ function useHeight<T extends HTMLElement>() {
 function Drawer({
   side,
   open,
+  docked,
   onClose,
   children,
 }: {
   side: keyof typeof drawerSide;
+  /** Open as a drawer, below the docking width. */
   open: boolean;
+  /** Shown as a column, at the docking width and above. */
+  docked: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -377,9 +434,14 @@ function Drawer({
         />
       )}
       <aside
-        className={`elevated fixed inset-y-0 z-30 flex w-[85vw] max-w-80 shrink-0 flex-col overflow-hidden border-border bg-grouped pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[translate,visibility] duration-500 ease-ios ${classes.panel} ${open ? "visible translate-x-0" : classes.closed}`}
+        className={`elevated fixed inset-y-0 z-30 flex w-[85vw] max-w-80 shrink-0 overflow-hidden bg-grouped pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[translate,visibility,width] duration-500 ease-ios ${classes.panel} ${open ? "visible translate-x-0" : classes.closed} ${docked ? classes.docked : classes.undocked}`}
       >
-        {children}
+        {/* Fixed width, so the content slides instead of reflowing as the column folds. */}
+        <div
+          className={`flex h-full w-[85vw] max-w-80 shrink-0 flex-col ${classes.content}`}
+        >
+          {children}
+        </div>
       </aside>
     </>
   );

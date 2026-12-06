@@ -147,6 +147,33 @@ describe("ToolCallView", () => {
     expect(text).toContain("warning: x");
   });
 
+  it("folds a call into one line that opens to its output", () => {
+    const html = renderToString(
+      <ToolCallView
+        call={gitLog}
+        phase={done({ outcome: "ok", text: "abc123 init\n", exitCode: 0 })}
+        runnerNames={runnerNames}
+      />,
+    );
+    const summary = /<summary[^>]*>(.*?)<\/summary>/s.exec(html)?.[1] ?? "";
+
+    expect(html).toMatch(/^<details(?![^>]*\sopen)/);
+    expect(summary).toContain("git log -5");
+    expect(summary).not.toContain("abc123 init");
+  });
+
+  it("names a failed call on its folded line", () => {
+    const html = renderToString(
+      <ToolCallView
+        call={gitLog}
+        phase={done({ outcome: "ok", text: "fatal\n", exitCode: 128 })}
+        runnerNames={runnerNames}
+      />,
+    );
+
+    expect(/<summary[^>]*>(.*?)<\/summary>/s.exec(html)?.[1]).toContain("退出码 128");
+  });
+
   it("marks a call waiting on approval", () => {
     const text = view(gitLog, {
       phase: "awaiting_approval",

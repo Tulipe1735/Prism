@@ -6,6 +6,7 @@
   --background: #ffffff;
   --foreground: #1d1d1f;
   --grouped: #f2f2f7;
+  --chrome: #f2f2f7;
   --card: #ffffff;
   --surface: rgb(118 118 128 / 0.12);
   --muted: #6e6e73;
@@ -24,6 +25,7 @@
     --background: #000000;
     --foreground: #f5f5f7;
     --grouped: #000000;
+    --chrome: #1c1c1e;
     --card: #1c1c1e;
     --surface: rgb(118 118 128 / 0.24);
     --muted: #98989d;
@@ -45,6 +47,8 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-grouped: var(--grouped);
+  /* Behind the desktop columns, around the chat card. */
+  --color-chrome: var(--chrome);
   --color-card: var(--card);
   --color-surface: var(--surface);
   --color-muted: var(--muted);
@@ -115,6 +119,38 @@ body {
 :focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
   outline-offset: 2px;
+}
+
+/* A running tool call: one highlight sweeps across the line, left to right. */
+.shimmer {
+  color: transparent;
+  background: linear-gradient(
+      100deg,
+      var(--accent) 35%,
+      color-mix(in srgb, var(--accent) 20%, var(--background)) 50%,
+      var(--accent) 65%
+    )
+    0 0 / 250% 100%;
+  background-clip: text;
+  animation: shimmer 1.8s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }
 
 input[type="checkbox"] {
