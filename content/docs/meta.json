@@ -1,0 +1,12 @@
+{
+  "title": "Prism",
+  "pages": [
+    "index",
+    "deploy",
+    "architecture",
+    "guide",
+    "reference",
+    "status",
+    "development"
+  ]
+}

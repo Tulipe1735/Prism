@@ -1,0 +1,13 @@
+{
+  "title": "使用指南",
+  "pages": [
+    "index",
+    "permissions",
+    "sessions",
+    "web",
+    "runner-mcp",
+    "browser",
+    "desktop",
+    "cli-anything"
+  ]
+}
